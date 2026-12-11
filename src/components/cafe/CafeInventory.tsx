@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import { fa, faDT, type CafeProduct, type CafeStockMove } from '../../lib/cafe'
-import { Modal, Field, Msg, Empty } from './ui'
+import { Modal, Field, Msg, Empty, Confirm, Loading } from './ui'
 
 const CATS = ['نوشیدنی', 'خوراکی', 'تنقلات', 'عمومی']
 
@@ -17,9 +17,15 @@ export default function CafeInventory(){
   const [stockIn, setStockIn] = useState({ qty: '', buy_price: '', note: '', pay_cash: true })
   const [movesFor, setMovesFor] = useState<string | null>(null)
   const [moves, setMoves] = useState<CafeStockMove[]>([])
+  const [loading, setLoading] = useState(true)
+  const [delProduct, setDelProduct] = useState<CafeProduct | null>(null)
+  const [adjustId, setAdjustId] = useState<string | null>(null)
+  const [adjust, setAdjust] = useState({ qty: '', reason: '' })
 
   const load = async () => {
+    setLoading(true)
     const { data } = await supabase.from('cafe_products').select('*').order('is_active', { ascending: false }).order('name')
+    setLoading(false)
     setProducts((data as CafeProduct[]) || [])
   }
   useEffect(() => { load() }, [])
@@ -49,11 +55,27 @@ export default function CafeInventory(){
     load()
   }
 
-  const del = async (p: CafeProduct) => {
-    if (!confirm(`حذف محصول «${p.name}»؟`)) return
-    const { error } = await supabase.rpc('cafe_delete_product', { p_product_id: p.id })
+  const doDelete = async () => {
+    if (!delProduct) return
+    setBusy(true)
+    const { error } = await supabase.rpc('cafe_delete_product', { p_product_id: delProduct.id })
+    setBusy(false)
     if (error) setMsg({ t: error.message, ok: false })
-    else { setMsg({ t: '🗑 محصول حذف شد', ok: true }); load() }
+    else { setMsg({ t: '⏸ محصول غیرفعال شد (تاریخچه‌اش حفظ می‌شود و از فروش حذف می‌گردد)', ok: true }); load() }
+    setDelProduct(null)
+  }
+
+  const doAdjust = async () => {
+    if (!adjustId) return
+    setBusy(true)
+    const { error } = await supabase.rpc('cafe_stock_adjust', {
+      p_product_id: adjustId, p_new_qty: Number(adjust.qty) || 0, p_reason: adjust.reason || null,
+    })
+    setBusy(false)
+    if (error) { setMsg({ t: error.message, ok: false }); return }
+    setAdjustId(null); setAdjust({ qty: '', reason: '' })
+    setMsg({ t: '📋 موجودی طبق شمارش واقعی تعدیل شد (اختلاف در گردش کالا ثبت شد)', ok: true })
+    load()
   }
 
   const doStockIn = async () => {
@@ -79,6 +101,8 @@ export default function CafeInventory(){
   }
 
   const filtered = q ? products.filter(p => p.name.includes(q) || p.category.includes(q)) : products
+
+  if (loading && !products.length) return <Loading rows={4} />
 
   return (
     <div style={{ marginTop: 14, display: 'grid', gap: 12 }}>
@@ -108,14 +132,15 @@ export default function CafeInventory(){
                     <span className="badge" style={{ fontSize: 11, color: low ? '#ffb84d' : 'var(--accent)' }}>موجودی: {fa(p.stock)}</span>
                     <button className="btn btn-ghost btn-sm" onClick={() => showMoves(p.id)}>گردش</button>
                     <button className="btn btn-ghost btn-sm" onClick={() => { setStockInId(p.id); setStockIn({ qty: '', buy_price: String(p.buy_price), note: '', pay_cash: true }) }}>📥 ورود کالا</button>
+                    <button className="btn btn-ghost btn-sm" onClick={() => { setAdjustId(p.id); setAdjust({ qty: String(p.stock), reason: '' }) }}>تعدیل موجودی</button>
                     <button className="btn btn-ghost btn-sm" onClick={() => openEdit(p)}>ویرایش</button>
-                    <button className="btn btn-ghost btn-sm" onClick={() => del(p)} style={{ color: '#ff6b7a' }}>حذف</button>
+                    <button className="btn btn-ghost btn-sm" onClick={() => setDelProduct(p)} style={{ color: '#ff6b7a' }}>غیرفعال‌سازی</button>
                   </div>
                 </div>
                 {movesFor === p.id && (
                   <div style={{ marginTop: 8, borderTop: '1px solid var(--line)', paddingTop: 8, display: 'grid', gap: 4 }}>
                     {moves.length === 0 ? <div style={{ fontSize: 11, color: 'var(--muted)' }}>گردشی ثبت نشده.</div> : moves.map(m => (
-                      <div key={m.id} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11 }}>
+                      <div key={m.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap', fontSize: 11 }}>
                         <span>
                           <span style={{ color: m.qty > 0 ? 'var(--accent)' : '#ff6b7a', fontWeight: 800 }}>{m.qty > 0 ? '+' : ''}{fa(m.qty)}</span>
                           {' '}{m.reason || '—'}
@@ -139,7 +164,7 @@ export default function CafeInventory(){
             {CATS.map(c => <option key={c} value={c}>{c}</option>)}
           </select>
         </Field>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(140px,1fr))', gap: 8 }}>
           <Field label="قیمت خرید (تومان)"><input className="input" type="number" min={0} value={form.buy_price} onChange={e => setForm({ ...form, buy_price: e.target.value })} /></Field>
           <Field label="قیمت فروش (تومان)"><input className="input" type="number" min={0} value={form.sell_price} onChange={e => setForm({ ...form, sell_price: e.target.value })} /></Field>
           {!editId && <Field label="موجودی اولیه"><input className="input" type="number" min={0} value={form.stock} onChange={e => setForm({ ...form, stock: e.target.value })} /></Field>}
@@ -164,6 +189,27 @@ export default function CafeInventory(){
         </label>
         <button className="btn btn-primary" disabled={busy} onClick={doStockIn} style={{ width: '100%' }}>{busy ? '…' : 'ثبت ورود'}</button>
       </Modal>
+
+      {/* تعدیل موجودی (انبارگردانی) */}
+      <Modal open={!!adjustId} onClose={() => setAdjustId(null)} title="تعدیل موجودی — انبارگردانی">
+        <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 10, lineHeight: 1.8 }}>
+          تعداد واقعی شمارش‌شده را وارد کنید؛ اختلاف با موجودی سیستم به‌صورت خودکار در گردش کالا ثبت می‌شود.
+        </div>
+        <Field label="موجودی واقعی (عدد)"><input className="input" type="number" min={0} value={adjust.qty} onChange={e => setAdjust({ ...adjust, qty: e.target.value })} /></Field>
+        <Field label="دلیل تعدیل"><input className="input" value={adjust.reason} onChange={e => setAdjust({ ...adjust, reason: e.target.value })} placeholder="مثلاً انبارگردانی پایان هفته / شکستگی" /></Field>
+        <button className="btn btn-primary" disabled={busy} onClick={doAdjust} style={{ width: '100%' }}>{busy ? '…' : 'ثبت تعدیل'}</button>
+      </Modal>
+
+      <Confirm
+        open={!!delProduct}
+        title="غیرفعال‌سازی محصول"
+        text={<>محصول «<b style={{ color: 'var(--text)' }}>{delProduct?.name}</b>» غیرفعال می‌شود و دیگر در صفحه فروش نمایش داده نمی‌شود؛ اما تاریخچه فروش و گردش کالای آن حفظ خواهد شد.</>}
+        confirmLabel="بله، غیرفعال شود"
+        danger
+        busy={busy}
+        onCancel={() => setDelProduct(null)}
+        onConfirm={doDelete}
+      />
     </div>
   )
 }

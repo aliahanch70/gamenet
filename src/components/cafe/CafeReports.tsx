@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabase'
-import { fa, dayKey, monthKey, exportExcel, type CafeSale, type CafeProduct } from '../../lib/cafe'
-import { Empty, Msg } from './ui'
+import { fa, faDT, dayKey, monthKey, exportExcel, type CafeSale, type CafeProduct, type CafePerson } from '../../lib/cafe'
+import { Empty, Msg, Loading } from './ui'
 
 type Range = 'today' | 'month' | 'all'
-type Tab = 'daily' | 'monthly' | 'product' | 'expenses' | 'stock'
+type Tab = 'daily' | 'monthly' | 'product' | 'expenses' | 'stock' | 'debts'
 
 export default function CafeReports(){
   const [tab, setTab] = useState<Tab>('daily')
@@ -12,17 +12,29 @@ export default function CafeReports(){
   const [sales, setSales] = useState<CafeSale[]>([])
   const [products, setProducts] = useState<CafeProduct[]>([])
   const [expenses, setExpenses] = useState<{ type: string; amount: number; created_at: string }[]>([])
+  const [people, setPeople] = useState<CafePerson[]>([])
+  const [ledgerRows, setLedgerRows] = useState<{ person_id: string; amount: number; created_at: string }[]>([])
+  const [loading, setLoading] = useState(true)
   const [err, setErr] = useState<string | null>(null)
 
   const load = async () => {
-    const [{ data: ss }, { data: ps }, { data: cm }] = await Promise.all([
-      supabase.from('cafe_sales').select('id,total,cost_total,method,created_at').order('created_at', { ascending: false }).limit(2000),
+    setLoading(true)
+    // فروش‌های تکمیل‌شده (لغوشده‌ها در گزارش مالی حساب نمی‌شوند)؛ fallback برای DB بدون ستون status
+    let q1: any = supabase.from('cafe_sales').select('id,total,cost_total,method,status,created_at').order('created_at', { ascending: false }).limit(2000)
+    let r1: any = await q1.eq('status', 'completed')
+    if (r1.error) r1 = await supabase.from('cafe_sales').select('id,total,cost_total,method,created_at').order('created_at', { ascending: false }).limit(2000)
+    const [{ data: ps }, { data: cm }, { data: pp }, { data: lg }] = await Promise.all([
       supabase.from('cafe_products').select('*').order('name'),
       supabase.from('cafe_cash_moves').select('type,amount,created_at').lt('amount', 0).order('created_at', { ascending: false }).limit(2000),
+      supabase.from('cafe_people').select('*').order('name'),
+      supabase.from('cafe_ledger').select('person_id,amount,created_at').order('created_at', { ascending: true }).limit(5000),
     ])
-    setSales((ss as CafeSale[]) || [])
+    setLoading(false)
+    setSales((r1.data as CafeSale[]) || [])
     setProducts((ps as CafeProduct[]) || [])
     setExpenses((cm as any[]) || [])
+    setPeople((pp as CafePerson[]) || [])
+    setLedgerRows((lg as any[]) || [])
   }
   useEffect(() => { load() }, [])
   if (err) return <Msg text={'خطا: ' + err} tone="err" />
@@ -96,10 +108,24 @@ export default function CafeReports(){
     'قیمت فروش': fa(p.sell_price), 'ارزش انبار (تومان)': fa(p.stock * p.buy_price), 'وضعیت': p.stock <= p.low_stock ? 'کمبود' : 'کافی',
   }))
 
+  // گزارش بدهی‌ها: مانده هر شخص (بدهی − تسویه)
+  const debtRows = people.map(p => {
+    const rows = ledgerRows.filter(l => l.person_id === p.id)
+    const balance = rows.reduce((s, l) => s + Number(l.amount), 0)
+    return {
+      'نام': p.name, 'نوع': p.kind === 'employee' ? 'کارمند' : 'مشتری', 'تلفن': p.phone || '—',
+      'جمع بدهی (تومان)': fa(rows.filter(l => l.amount > 0).reduce((s, l) => s + Number(l.amount), 0)),
+      'جمع تسویه (تومان)': fa(Math.abs(rows.filter(l => l.amount < 0).reduce((s, l) => s + Number(l.amount), 0))),
+      'مانده (تومان)': fa(balance),
+      'وضعیت': balance > 0 ? 'بدهکار' : balance < 0 ? 'بستانکار' : 'تسویه',
+      'آخرین فعالیت': rows.length ? faDT(rows[rows.length - 1].created_at) : '—',
+    }
+  }).sort((a, b) => Number(String(b['مانده (تومان)']).replace(/[۰-۹,]/g, d => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))) - Number(String(a['مانده (تومان)']).replace(/[۰-۹,]/g, d => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))))
+
   const RANGES: { k: Range; label: string }[] = [{ k: 'today', label: 'امروز' }, { k: 'month', label: 'این ماه' }, { k: 'all', label: 'همه' }]
   const TABS: { k: Tab; label: string }[] = [
     { k: 'daily', label: 'فروش روزانه' }, { k: 'monthly', label: 'فروش ماهانه' },
-    { k: 'product', label: 'سود هر محصول' }, { k: 'expenses', label: 'هزینه‌ها' }, { k: 'stock', label: 'موجودی انبار' },
+    { k: 'product', label: 'سود هر محصول' }, { k: 'expenses', label: 'هزینه‌ها' }, { k: 'stock', label: 'موجودی انبار' }, { k: 'debts', label: 'بدهی‌ها' },
   ]
   const data: Record<Tab, { rows: any[]; file: string }> = {
     daily: { rows: dailyRows, file: 'گزارش-فروش-روزانه' },
@@ -107,8 +133,11 @@ export default function CafeReports(){
     product: { rows: productRows, file: 'گزارش-سود-محصولات' },
     expenses: { rows: expenseRows, file: 'گزارش-هزینه‌ها' },
     stock: { rows: stockRows, file: 'گزارش-انبار' },
+    debts: { rows: debtRows, file: 'گزارش-بدهی‌ها' },
   }
   const cur = data[tab]
+
+  if (loading && !sales.length && !products.length) return <Loading rows={4} />
 
   return (
     <div style={{ marginTop: 14, display: 'grid', gap: 12 }}>
@@ -116,7 +145,7 @@ export default function CafeReports(){
         {TABS.map(t => (
           <button key={t.k} className={tab === t.k ? 'btn btn-primary btn-sm' : 'btn btn-ghost btn-sm'} onClick={() => setTab(t.k)}>{t.label}</button>
         ))}
-        {tab !== 'stock' && (
+        {tab !== 'stock' && tab !== 'debts' && (
           <span style={{ marginInlineStart: 'auto', display: 'flex', gap: 6 }}>
             {RANGES.map(r => (
               <button key={r.k} className={range === r.k ? 'btn btn-primary btn-sm' : 'btn btn-ghost btn-sm'} onClick={() => setRange(r.k)}>{r.label}</button>
