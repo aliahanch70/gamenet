@@ -44,7 +44,7 @@ export default function CafeHistory(){
       setLoading(true)
       const jobs: any[] = []
       if (filter === 'all' || filter === 'sales')
-        jobs.push(supabase.from('cafe_sales').select('*, profiles(username), cafe_people(name), cafe_sale_items(*)').order('created_at', { ascending: false }).limit(PER_SOURCE))
+        jobs.push(supabase.from('cafe_sales').select('*, profiles!cafe_sales_created_by_fkey(username), cafe_people(name), cafe_sale_items(*)').order('created_at', { ascending: false }).limit(PER_SOURCE))
       if (filter === 'all' || filter === 'people')
         jobs.push(supabase.from('cafe_ledger').select('*, profiles(username), cafe_people(name)').order('created_at', { ascending: false }).limit(PER_SOURCE))
       if (filter === 'all' || filter === 'audit')
@@ -52,7 +52,7 @@ export default function CafeHistory(){
       const res = await Promise.all(jobs)
       setLoading(false)
       let i = 0
-      if (filter === 'all' || filter === 'sales') { const r = res[i++]; if (r.error) setErr(r.error.message); setSales((r.data as CafeSale[]) || []) }
+      if (filter === 'all' || filter === 'sales') { const r = res[i++]; if (r.error) setErr(r.error.message); setSales((((r.data as any[]) || []).map((s: any) => ({ ...s, profiles: s.profiles ?? s.cafe_sales_created_by_fkey ?? null })) as CafeSale[]) || []) }
       if (filter === 'all' || filter === 'people') { const r = res[i++]; if (r.error) setErr(r.error.message); setLedger((r.data as CafeLedger[]) || []) }
       if (filter === 'all' || filter === 'audit') { const r = res[i++]; if (r.error) setErr(r.error.message); setAudit((r.data as CafeAudit[]) || []) }
     })()

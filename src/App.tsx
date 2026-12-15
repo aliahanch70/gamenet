@@ -60,6 +60,22 @@ function Guard({ children, admin=false }: { children: React.ReactNode; admin?: b
   return <>{children}</>
 }
 
+function GuardCafe({ children }: { children: React.ReactNode }) {
+  const { userId, isAdmin, canCafe, loading } = useAuth() as any
+  if (loading) return <div className="container" style={{padding:'20px 14px',minHeight:'60vh'}}><div className="skeleton" style={{height:22,width:120,marginBottom:14}}/><div style={{display:'grid',gap:10}}><div className="skeleton skeleton-card"/><div className="skeleton skeleton-card" style={{height:120}}/></div></div>
+  if (!userId) return <Navigate to="/auth" replace />
+  if (!(isAdmin || canCafe)) return (
+    <div className="container" style={{padding:'32px 20px',maxWidth:560}}>
+      <div className="card" style={{padding:18}}>
+        <h3 style={{fontWeight:900}}>دسترسی مجاز نیست</h3>
+        <p style={{color:'var(--muted)',fontSize:13,marginTop:6}}>برای ورود به بخش بوفه با حساب ادمین یا پرسنل مجاز وارد شوید.</p>
+        <div style={{marginTop:12}}><Link to="/" className="btn btn-ghost btn-sm">بازگشت به خانه</Link></div>
+      </div>
+    </div>
+  )
+  return <>{children}</>
+}
+
 export default function App(){
   useEffect(()=>{
     const saved = localStorage.getItem('site_font')
@@ -93,6 +109,7 @@ export default function App(){
             <Route path="design" element={<Suspense fallback={<AdminFallback/>}><AdminDesign/></Suspense>}/>
             <Route path="cafe" element={<Suspense fallback={<AdminFallback/>}><AdminCafe/></Suspense>}/>
           </Route>
+          <Route path="/cafe" element={<GuardCafe><Suspense fallback={<AdminFallback/>}><AdminCafe/></Suspense></GuardCafe>}/>
           <Route path="*" element={<Navigate to="/" replace/>}/>
         </Routes>
       </BrowserRouter>

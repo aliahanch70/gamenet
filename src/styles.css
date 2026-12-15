@@ -2472,3 +2472,32 @@ body.has-reels .modern-nav, body.has-reels .mobile-bottom-nav{ display:none !imp
 .hist-filter.on{background:var(--accent);border-color:transparent;color:#052e16}
 .hist-filter:active{transform:scale(.96)}
 
+/* ── موبایل: نوار ثابت سبد + اهداف لمسی بزرگ‌تر ── */
+.cafe-mobilebar{display:none}
+@media (max-width:1024px){
+  .cafe-mobilebar{
+    display:flex;position:fixed;left:10px;right:10px;bottom:10px;z-index:45;
+    align-items:center;justify-content:space-between;gap:10px;
+    background:var(--surface);border:1px solid color-mix(in srgb,var(--accent) 45%, transparent);
+    border-radius:16px;padding:10px 14px;box-shadow:0 12px 34px rgba(0,0,0,.38);
+    font-size:13px;
+  }
+  .cafe-mobilebar button{
+    min-height:44px;padding:8px 18px;border-radius:999px;border:0;cursor:pointer;
+    background:var(--accent);color:#052e16;font-family:var(--site-font);font-size:13px;font-weight:900;flex-shrink:0;
+  }
+}
+@media (max-width:860px){
+  .cafe-mobilebar{bottom:calc(70px + env(safe-area-inset-bottom))}
+}
+@media (max-width:640px){
+  .cafe-step{width:40px;height:40px;font-size:19px}
+  .cafe-actions{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}
+  .cafe-actions::-webkit-scrollbar{display:none}
+  .cafe-action{flex-shrink:0}
+  .cafe-seg button{min-height:52px}
+  .cafe-chip{min-height:40px}
+  .cafe-acc>summary{padding:12px}
+  .cafe-acc .body{padding:2px 10px 12px}
+}
+

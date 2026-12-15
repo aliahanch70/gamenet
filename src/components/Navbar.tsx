@@ -6,7 +6,7 @@ import { useAuth } from '../contexts/AuthContext'
 import AdminBell from './AdminBell'
 
 export default function Navbar() {
-  const { userId, email, profile, isAdmin, signOut } = useAuth()
+  const { userId, email, profile, isAdmin, canCafe, signOut } = useAuth()
   const { brand } = useTheme()
   const loc = useLocation()
   const nav = useNavigate()
@@ -312,6 +312,13 @@ export default function Navbar() {
                 <span>کیف پول</span>
                 <b>←</b>
               </Link>
+              {canCafe && !isAdmin && (
+                <Link className={`mobile-nav-link ${isActive('/cafe') ? 'active' : ''}`} to="/cafe" onClick={close}>
+                  <span className="mobile-link-icon">🍔</span>
+                  <span>بوفه</span>
+                  <b>←</b>
+                </Link>
+              )}
               </>
             )}
 

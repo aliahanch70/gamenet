@@ -38,13 +38,13 @@ export default function CafeSales({ onSold }:{ onSold?: () => void }){
       const [{ data: ps, error: e1 }, { data: ppl, error: e2 }, { data: ss, error: e3 }] = await Promise.all([
         supabase.from('cafe_products').select('*').eq('is_active', true).order('name'),
         supabase.from('cafe_people').select('*').eq('is_active', true).order('name'),
-        supabase.from('cafe_sales').select('*, profiles(username), cafe_people(name), cafe_sale_items(*)').order('created_at', { ascending: false }).limit(lim),
+        supabase.from('cafe_sales').select('*, profiles!cafe_sales_created_by_fkey(username), cafe_people(name), cafe_sale_items(*)').order('created_at', { ascending: false }).limit(lim),
       ])
       const firstErr = e1 || e2 || e3
       if (firstErr) setMsg({ t: 'خطا در بارگذاری داده‌ها: ' + firstErr.message, ok: false })
       setProducts((ps as CafeProduct[]) || [])
       setPeople((ppl as CafePerson[]) || [])
-      setSales((ss as CafeSale[]) || [])
+      setSales((((ss as any[]) || []).map(s => ({ ...s, profiles: s.profiles ?? s.cafe_sales_created_by_fkey ?? null })) as CafeSale[]) || [])
     } catch (err: any) {
       console.error('[cafe sales load]', err)
       setMsg({ t: 'خطا در بارگذاری داده‌ها: ' + (err?.message || err), ok: false })
@@ -197,7 +197,7 @@ export default function CafeSales({ onSold }:{ onSold?: () => void }){
         </section>
 
         {/* ── سبد + پرداخت ── */}
-        <aside className="card cafe-cart" style={{ padding: 16 }}>
+        <aside id="cafe-cart-box" className="card cafe-cart" style={{ padding: 16 }}>
           <div className="cafe-cart-head">
             <span style={{ fontSize: 18 }}>🛒</span>
             <h3 style={{ fontWeight: 950, fontSize: 15, flex: 1 }}>سبد فروش</h3>
@@ -333,13 +333,18 @@ export default function CafeSales({ onSold }:{ onSold?: () => void }){
                 return (
                   <div key={s.id} className="cafe-sale-row" style={{ opacity: cancelled ? .6 : 1 }}>
                     <div onClick={() => setExpanded(expanded === s.id ? null : s.id)} style={{ cursor: 'pointer', minWidth: 0, flex: 1 }}>
-                      <div style={{ fontWeight: 900, fontSize: 13 }}>
-                        {fa(s.total)} ت <span className="badge" style={{ fontSize: 10 }}>{saleMethodLabel(s)}</span>
+                      {pl ? (
+                        <div style={{ fontSize: 17, fontWeight: 950, lineHeight: 1.5 }}>👤 {pl}</div>
+                      ) : (
+                        <div style={{ fontSize: 12, fontWeight: 800, color: 'var(--muted)' }}>بدون نام مشتری</div>
+                      )}
+                      <div style={{ fontSize: 13, marginTop: 2 }}>
+                        <b>{fa(s.total)} ت</b> <span className="badge" style={{ fontSize: 10 }}>{saleMethodLabel(s)}</span>
                         {Number(s.discount) > 0 && <span style={{ color: '#ffb84d', fontSize: 11 }}> · تخفیف {fa(s.discount)} ت</span>}
                         {cancelled && <span className="badge" style={{ fontSize: 10, color: '#ff6b7a' }}>لغوشده</span>}
                       </div>
                       <div style={{ fontSize: 10.5, color: 'var(--muted)', marginTop: 2 }}>
-                        {faDT(s.created_at)} · {s.profiles?.username || '—'}{pl ? ` · 👤 ${pl}` : ''}{s.note ? ` · ${s.note}` : ''}{cancelled && s.cancel_reason ? ` · دلیل لغو: ${s.cancel_reason}` : ''}
+                        {faDT(s.created_at)} · ادمین: {s.profiles?.username || '—'}{s.note ? ` · ${s.note}` : ''}{cancelled && s.cancel_reason ? ` · دلیل لغو: ${s.cancel_reason}` : ''}
                       </div>
                     </div>
                     <div style={{ display: 'flex', gap: 6 }}>
@@ -351,12 +356,11 @@ export default function CafeSales({ onSold }:{ onSold?: () => void }){
                         {((s as any).cafe_sale_items || []).map((it: any) => (
                           <div key={it.id} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5 }}>
                             <span>{it.product_name} × {fa(it.qty)}</span>
-                            <span>{fa(it.unit_price)} ت — سود: {fa(it.qty * (it.unit_price - it.unit_cost))} ت</span>
+                            <span>{fa(it.qty * it.unit_price)} ت</span>
                           </div>
                         ))}
                         <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6, fontSize: 11, color: 'var(--muted)', marginTop: 2 }}>
                           <span>بهای تمام‌شده: {fa(s.cost_total)} ت</span>
-                          <span style={{ color: 'var(--accent)', fontWeight: 800 }}>سود فروش: {fa(s.total - s.cost_total)} ت</span>
                         </div>
                       </div>
                     )}
@@ -370,6 +374,14 @@ export default function CafeSales({ onSold }:{ onSold?: () => void }){
           </>
         )}
       </div>
+
+      {/* نوار ثابت سبد در موبایل/تبلت */}
+      {cartCount > 0 && (
+        <div className="cafe-mobilebar">
+          <span>🛒 {fa(cartCount)} قلم · <b style={{ color: 'var(--accent)' }}>{fa(payable)} ت</b></span>
+          <button onClick={() => document.getElementById('cafe-cart-box')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>مشاهده سبد و پرداخت</button>
+        </div>
+      )}
 
       {/* مودال لغو فروش */}
       <Modal open={!!cancelSale} onClose={() => setCancelSale(null)} title="لغو فروش و برگشت وجه">

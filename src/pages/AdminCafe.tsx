@@ -1,13 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import type { ReactNode } from 'react'
-import { supabase } from '../lib/supabase'
-import { fa, type CafeDashboardData } from '../lib/cafe'
 import CafeSales from '../components/cafe/CafeSales'
 import CafeInventory from '../components/cafe/CafeInventory'
 import CafeAccounts from '../components/cafe/CafeAccounts'
 import CafeCashbox from '../components/cafe/CafeCashbox'
 import CafeReports from '../components/cafe/CafeReports'
 import CafeHistory from '../components/cafe/CafeHistory'
+import { ErrorBoundary } from '../components/cafe/ui'
 
 /** بخش آکاردئونی مدیریت — محتوا فقط بعد از اولین باز شدن رندر می‌شود */
 function Section({ id, title, sub, icon, children, open, onToggle }:{
@@ -24,21 +23,14 @@ function Section({ id, title, sub, icon, children, open, onToggle }:{
         <span className="chev">▾</span>
       </summary>
       <div className="body">
-        {open && children}
+        {open && <ErrorBoundary>{children}</ErrorBoundary>}
       </div>
     </details>
   )
 }
 
 export default function AdminCafe(){
-  const [stats, setStats] = useState<CafeDashboardData | null>(null)
   const [open, setOpen] = useState<Record<string, boolean>>({})
-
-  const loadStats = async () => {
-    const { data } = await supabase.rpc('cafe_dashboard')
-    if (data) setStats(data as CafeDashboardData)
-  }
-  useEffect(() => { loadStats() }, [])
 
   const toggle = (k: string, o: boolean) => setOpen(s => ({ ...s, [k]: o }))
 
@@ -55,17 +47,7 @@ export default function AdminCafe(){
     }, 70)
   }
 
-  const money = (n?: number) => fa(n || 0) + ' ت'
   const todayFa = new Date().toLocaleDateString('fa-IR', { weekday: 'long', day: 'numeric', month: 'long' })
-
-  const tiles: { icon: string; label: string; value: string; color?: string }[] = [
-    { icon: '💰', label: 'فروش امروز', value: money(stats?.todayIncome) },
-    { icon: '📈', label: 'سود امروز', value: money(stats?.todayProfit), color: 'var(--accent)' },
-    { icon: '💸', label: 'هزینه امروز', value: money(stats?.todayExpenses), color: '#ffb84d' },
-    { icon: '👥', label: 'بدهی افراد', value: money(stats?.debts), color: '#ff6b7a' },
-    { icon: '📦', label: 'ارزش انبار', value: money(stats?.inventoryValue) },
-    { icon: '⚠️', label: 'هشدار موجودی', value: stats ? `${fa(stats.lowStockCount || 0)} محصول` : '—', color: (stats?.lowStockCount || 0) > 0 ? '#ffb84d' : undefined },
-  ]
 
   return (
     <div className="container" style={{ padding: '18px 14px 30px', display: 'grid', gap: 13 }}>
@@ -75,24 +57,6 @@ export default function AdminCafe(){
           <div className="cafe-hero-title">🍔 حساب‌ها و بوفه</div>
           <div className="cafe-hero-sub">{todayFa} · فروش سریع بالا، مدیریت پایین صفحه</div>
         </div>
-        <div className="cafe-hero-cash">
-          <div className="l">موجودی نقدی صندوق</div>
-          <div className="v">{money(stats?.cashOnly ?? stats?.cashbox)}</div>
-          <div className="l">کارت‌خوان کل: {money(stats?.cardTotal)}</div>
-        </div>
-      </div>
-
-      {/* تایال‌های آمار */}
-      <div className="cafe-tiles cafe-fade" style={{ animationDelay: '.05s' }}>
-        {tiles.map(t => (
-          <div key={t.label} className="cafe-tile">
-            <span className="ic">{t.icon}</span>
-            <span>
-              <span className="l" style={{ display: 'block' }}>{t.label}</span>
-              <span className="v" style={{ display: 'block', color: t.color }}>{t.value}</span>
-            </span>
-          </div>
-        ))}
       </div>
 
       {/* اکشن‌های سریع */}
@@ -107,7 +71,7 @@ export default function AdminCafe(){
 
       {/* فروش سریع */}
       <div id="cafe-pos" style={{ scrollMarginTop: 'calc(var(--nav-h) + 12px)' }}>
-        <CafeSales onSold={loadStats} />
+        <ErrorBoundary><CafeSales /></ErrorBoundary>
       </div>
 
       {/* مدیریت — آکاردئونی */}

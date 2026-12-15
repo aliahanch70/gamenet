@@ -9,18 +9,20 @@ type Ctx = {
   profile: Profile | null
   loading: boolean
   isAdmin: boolean
+  canCafe: boolean
   refresh: () => Promise<void>
   signOut: () => Promise<void>
   updateBalance: (delta:number)=>void
   patchProfile: (patch: Partial<Profile>)=>void
 }
-const AuthCtx = createContext<Ctx>({ userId: null, email: null, profile: null, loading: true, isAdmin: false, refresh: async()=>{}, signOut: async()=>{}, updateBalance: ()=>{}, patchProfile: ()=>{} })
+const AuthCtx = createContext<Ctx>({ userId: null, email: null, profile: null, loading: true, isAdmin: false, canCafe: false, refresh: async()=>{}, signOut: async()=>{}, updateBalance: ()=>{}, patchProfile: ()=>{} })
 
 export const AuthProvider: React.FC<{children:React.ReactNode}> = ({children})=>{
   const [userId,setUserId]=useState<string|null>(null)
   const [email,setEmail]=useState<string|null>(null)
   const [profile,setProfile]=useState<Profile|null>(null)
   const [isAdmin,setIsAdmin]=useState(false)
+  const [canCafe,setCanCafe]=useState(false)
   const [loading,setLoading]=useState(true)
   const pendingRef = useRef<Promise<void>|null>(null)
 
@@ -41,7 +43,10 @@ export const AuthProvider: React.FC<{children:React.ReactNode}> = ({children})=>
           const { data: adm } = await supabase.rpc('is_admin')
           setIsAdmin(!!adm)
         }
-      } else { setProfile(null); setIsAdmin(false) }
+        // دسترسی بوفه برای پرسنل فروشنده (can_cafe) — اگر ستون هنوز ساخته نشده باشد false می‌ماند
+        const { data: cc } = await supabase.from('profiles').select('can_cafe').eq('id',uid).maybeSingle()
+        setCanCafe(!!(cc as any)?.can_cafe)
+      } else { setProfile(null); setIsAdmin(false); setCanCafe(false) }
       if(!silent) setLoading(false)
     })()
     pendingRef.current = p
@@ -61,8 +66,8 @@ export const AuthProvider: React.FC<{children:React.ReactNode}> = ({children})=>
     return ()=>{ sub.subscription.unsubscribe(); if(timer) window.clearTimeout(timer) }
   },[])
 
-  const signOut = async()=>{ await supabase.auth.signOut(); setProfile(null); setUserId(null); setIsAdmin(false) }
+  const signOut = async()=>{ await supabase.auth.signOut(); setProfile(null); setUserId(null); setIsAdmin(false); setCanCafe(false) }
 
-  return <AuthCtx.Provider value={{ userId, email, profile, loading, isAdmin, refresh: load, signOut, updateBalance, patchProfile }}>{children}</AuthCtx.Provider>
+  return <AuthCtx.Provider value={{ userId, email, profile, loading, isAdmin, canCafe, refresh: load, signOut, updateBalance, patchProfile }}>{children}</AuthCtx.Provider>
 }
 export const useAuth = ()=> useContext(AuthCtx)
