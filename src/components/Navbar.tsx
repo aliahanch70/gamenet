@@ -97,6 +97,11 @@ export default function Navbar() {
                   <span className="nav-icon">◈</span>
                   کیف پول
                 </Link>
+                {canCafe && !isAdmin && (
+                  <Link className={`modern-nav-link ${isActive('/cafe') ? 'active' : ''}`} to="/cafe">
+                    <span className="nav-icon">🍔</span> بوفه
+                  </Link>
+                )}
                 </>
               )}
 
@@ -416,6 +421,12 @@ export default function Navbar() {
           <Link to="/auth" className={`bb-link ${isActive('/auth') ? 'active' : ''}`}>
             <span className="bb-icon">↪</span>
             <span className="bb-label">ورود</span>
+          </Link>
+        )}
+        {canCafe && !isAdmin && (
+          <Link to="/cafe" className={`bb-link ${isActive('/cafe') ? 'active' : ''}`}>
+            <span className="bb-icon">🍔</span>
+            <span className="bb-label">بوفه</span>
           </Link>
         )}
         {isAdmin && (

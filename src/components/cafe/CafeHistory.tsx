@@ -1,13 +1,10 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabase'
-import { fa, faDT, TABLE_LABEL, ACTION_LABEL, LEDGER_LABEL, saleMethodLabel, salePersonLabel, type CafeAudit, type CafeLedger, type CafeSale } from '../../lib/cafe'
+import { fa, faDT, TABLE_LABEL, ACTION_LABEL, LEDGER_LABEL, saleMethodLabel, salePersonLabel, type CafeSale, type CafeLedger, type CafeAudit } from '../../lib/cafe'
 import { Empty, Msg, Loading } from './ui'
 
 type Filter = 'all' | 'sales' | 'people' | 'audit'
-type Entry =
-  | { kind: 'sale'; id: string; at: string; sale: CafeSale }
-  | { kind: 'person'; id: string; at: string; led: CafeLedger }
-  | { kind: 'audit'; id: string; at: string; aud: CafeAudit }
+type HRow = { kind: 'sale' | 'person' | 'audit'; at: string; data: any }
 
 /** خلاصه خوانا برای یک رکورد audit */
 function summarize(t: string, d: any): string {
@@ -26,7 +23,6 @@ function summarize(t: string, d: any): string {
 }
 
 const PAGE = 15
-const PER_SOURCE = 150
 
 export default function CafeHistory(){
   const [filter, setFilter] = useState<Filter>('all')
@@ -35,61 +31,41 @@ export default function CafeHistory(){
   const [err, setErr] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [page, setPage] = useState(0)
-  const [sales, setSales] = useState<CafeSale[]>([])
-  const [ledger, setLedger] = useState<CafeLedger[]>([])
-  const [audit, setAudit] = useState<CafeAudit[]>([])
+  const [total, setTotal] = useState(0)
+  const [rows, setRows] = useState<HRow[]>([])
+  const reqId = useRef(0)
 
+  const load = async (kind: Filter, query: string, p: number) => {
+    const id = ++reqId.current
+    setLoading(true)
+    const { data, error } = await supabase.rpc('cafe_history', { p_kind: kind, p_query: query || null, p_limit: PAGE, p_offset: p * PAGE })
+    if (id !== reqId.current) return
+    setLoading(false)
+    if (error) { setErr(error.message); setRows([]); setTotal(0); return }
+    setErr(null)
+    const res = data as { total: number; rows: HRow[] } | null
+    setRows(res?.rows || [])
+    setTotal(res?.total || 0)
+  }
+  useEffect(() => { load(filter, q, page) }, [filter, page])
+  // جستجو با تاخیر کوتاه (debounce)
   useEffect(() => {
-    (async () => {
-      setLoading(true)
-      const jobs: any[] = []
-      if (filter === 'all' || filter === 'sales')
-        jobs.push(supabase.from('cafe_sales').select('*, profiles!cafe_sales_created_by_fkey(username), cafe_people(name), cafe_sale_items(*)').order('created_at', { ascending: false }).limit(PER_SOURCE))
-      if (filter === 'all' || filter === 'people')
-        jobs.push(supabase.from('cafe_ledger').select('*, profiles(username), cafe_people(name)').order('created_at', { ascending: false }).limit(PER_SOURCE))
-      if (filter === 'all' || filter === 'audit')
-        jobs.push(supabase.from('cafe_audit').select('*, profiles(username)').order('created_at', { ascending: false }).limit(PER_SOURCE))
-      const res = await Promise.all(jobs)
-      setLoading(false)
-      let i = 0
-      if (filter === 'all' || filter === 'sales') { const r = res[i++]; if (r.error) setErr(r.error.message); setSales((((r.data as any[]) || []).map((s: any) => ({ ...s, profiles: s.profiles ?? s.cafe_sales_created_by_fkey ?? null })) as CafeSale[]) || []) }
-      if (filter === 'all' || filter === 'people') { const r = res[i++]; if (r.error) setErr(r.error.message); setLedger((r.data as CafeLedger[]) || []) }
-      if (filter === 'all' || filter === 'audit') { const r = res[i++]; if (r.error) setErr(r.error.message); setAudit((r.data as CafeAudit[]) || []) }
-    })()
-  }, [filter])
-  useEffect(() => { setPage(0) }, [filter, q])
+    const t = window.setTimeout(() => { if (page === 0) load(filter, q, 0); else setPage(0) }, 450)
+    return () => window.clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q])
 
-  const entries = useMemo<Entry[]>(() => {
-    const all: Entry[] = []
-    if (filter === 'all' || filter === 'sales') for (const s of sales) all.push({ kind: 'sale', id: 's:' + s.id, at: s.created_at, sale: s })
-    if (filter === 'all' || filter === 'people') for (const l of ledger) all.push({ kind: 'person', id: 'p:' + l.id, at: l.created_at, led: l })
-    if (filter === 'all' || filter === 'audit') for (const a of audit) all.push({ kind: 'audit', id: 'a:' + a.id, at: a.created_at, aud: a })
-    all.sort((a, b) => +new Date(b.at) - +new Date(a.at))
-    return all
-  }, [sales, ledger, audit, filter])
+  const pages = Math.max(1, Math.ceil(total / PAGE))
+  const filterKey = (r: HRow) => r.kind === 'sale' ? 's' + r.data.id : r.kind === 'person' ? 'p' + r.data.id : 'a' + r.data.id
 
-  const filtered = useMemo(() => {
-    const qq = q.trim()
-    if (!qq) return entries
-    const hay = (e: Entry) => {
-      if (e.kind === 'sale') return `${salePersonLabel(e.sale)} ${fa(e.sale.total)} ${saleMethodLabel(e.sale)} ${e.sale.note || ''} ${e.sale.profiles?.username || ''} ${(e.sale.cafe_sale_items || []).map(i => i.product_name).join(' ')}`
-      if (e.kind === 'person') return `${e.led.cafe_people?.name || ''} ${LEDGER_LABEL[e.led.type] || ''} ${e.led.note || ''} ${e.led.profiles?.username || ''}`
-      return `${summarize(e.aud.table_name, e.aud.new_data || e.aud.old_data)} ${e.aud.profiles?.username || ''} ${TABLE_LABEL[e.aud.table_name] || ''}`
-    }
-    return entries.filter(e => hay(e).includes(qq))
-  }, [entries, q])
-
-  const pages = Math.max(1, Math.ceil(filtered.length / PAGE))
-  const pageRows = filtered.slice(page * PAGE, page * PAGE + PAGE)
-
-  const FILTERS: { k: Filter; label: string; count?: number }[] = [
+  const FILTERS: { k: Filter; label: string }[] = [
     { k: 'all', label: 'همه' },
-    { k: 'sales', label: '🧾 فروش‌ها', count: sales.length },
-    { k: 'people', label: '👤 اشخاص', count: ledger.length },
-    { k: 'audit', label: '🛠 تغییرات سیستم', count: audit.length },
+    { k: 'sales', label: '🧾 فروش‌ها' },
+    { k: 'people', label: '👤 اشخاص' },
+    { k: 'audit', label: '🛠 تغییرات سیستم' },
   ]
 
-  if (loading && !sales.length && !ledger.length && !audit.length) return <Loading rows={4} />
+  if (loading && !rows.length) return <Loading rows={4} />
 
   return (
     <div style={{ marginTop: 14, display: 'grid', gap: 11 }}>
@@ -98,30 +74,30 @@ export default function CafeHistory(){
       {/* فیلتر + جستجو */}
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
         {FILTERS.map(f => (
-          <button key={f.k} className={'hist-filter' + (filter === f.k ? ' on' : '')} onClick={() => setFilter(f.k)}>
+          <button key={f.k} className={'hist-filter' + (filter === f.k ? ' on' : '')} onClick={() => { setFilter(f.k); setPage(0) }}>
             {f.label}
-            {f.count != null && filter === 'all' && f.k !== 'all' && <span style={{ fontSize: 10, opacity: .75 }}>({fa(f.count)})</span>}
           </button>
         ))}
         <input className="input" placeholder="جستجو: نام شخص، محصول، مبلغ، ادمین…" value={q} onChange={e => setQ(e.target.value)} style={{ maxWidth: 260, padding: '7px 12px', fontSize: 12, borderRadius: 999, marginInlineStart: 'auto' }} />
       </div>
       <div style={{ fontSize: 11, color: 'var(--muted)' }}>
-        {fa(filtered.length)} مورد · فروش‌ها و گردش حساب اشخاص کامل نمایش داده می‌شوند — روی هر ردیف کلیک کنید تا جزئیات باز شود
+        {fa(total)} مورد · جستجو و صفحه‌بندی سمت سرور انجام می‌شود — روی هر ردیف کلیک کنید تا جزئیات باز شود
       </div>
 
-      {pageRows.length === 0 ? <Empty text={q ? 'موردی با این جستجو نیست.' : 'تراکنشی ثبت نشده.'} /> : (
+      {rows.length === 0 ? <Empty text={q ? 'موردی با این جستجو نیست.' : 'تراکنشی ثبت نشده.'} /> : (
         <div style={{ display: 'grid', gap: 8 }}>
-          {pageRows.map(e => {
-            const isOpen = openId === e.id
-            const toggle = () => setOpenId(isOpen ? null : e.id)
+          {rows.map(r => {
+            const id = filterKey(r)
+            const isOpen = openId === id
+            const toggle = () => setOpenId(isOpen ? null : id)
 
-            if (e.kind === 'sale') {
-              const s = e.sale
+            if (r.kind === 'sale') {
+              const s = r.data as CafeSale
               const cancelled = s.status === 'cancelled'
               const pl = salePersonLabel(s)
               const items = s.cafe_sale_items || []
               return (
-                <div key={e.id} className="hist-row" style={{ opacity: cancelled ? .65 : 1 }}>
+                <div key={id} className="hist-row" style={{ opacity: cancelled ? .65 : 1 }}>
                   <span className="hist-ic sale">🧾</span>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', cursor: 'pointer' }} onClick={toggle}>
@@ -159,11 +135,11 @@ export default function CafeHistory(){
               )
             }
 
-            if (e.kind === 'person') {
-              const l = e.led
+            if (r.kind === 'person') {
+              const l = r.data as CafeLedger
               const debt = l.amount > 0
               return (
-                <div key={e.id} className="hist-row">
+                <div key={id} className="hist-row">
                   <span className="hist-ic person">👤</span>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', cursor: 'pointer' }} onClick={toggle}>
@@ -189,11 +165,11 @@ export default function CafeHistory(){
               )
             }
 
-            const a = e.aud
+            const a = r.data as CafeAudit
             const d = a.new_data || a.old_data
             const ac = a.action === 'delete' ? '#ff6b7a' : a.action === 'update' ? '#ffb84d' : 'var(--accent)'
             return (
-              <div key={e.id} className="hist-row">
+              <div key={id} className="hist-row">
                 <span className="hist-ic audit">🛠</span>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', cursor: 'pointer' }} onClick={toggle}>
@@ -219,8 +195,8 @@ export default function CafeHistory(){
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
         <span style={{ fontSize: 11, color: 'var(--muted)' }}>صفحه {fa(page + 1)} از {fa(pages)}</span>
         <div style={{ display: 'flex', gap: 6 }}>
-          <button className="btn btn-ghost btn-sm" disabled={page === 0} onClick={() => setPage(p => p - 1)} style={{ borderRadius: 999 }}>قبلی</button>
-          <button className="btn btn-ghost btn-sm" disabled={page + 1 >= pages} onClick={() => setPage(p => p + 1)} style={{ borderRadius: 999 }}>بعدی</button>
+          <button className="btn btn-ghost btn-sm" disabled={page === 0 || loading} onClick={() => setPage(p => p - 1)} style={{ borderRadius: 999 }}>قبلی</button>
+          <button className="btn btn-ghost btn-sm" disabled={page + 1 >= pages || loading} onClick={() => setPage(p => p + 1)} style={{ borderRadius: 999 }}>بعدی</button>
         </div>
       </div>
     </div>

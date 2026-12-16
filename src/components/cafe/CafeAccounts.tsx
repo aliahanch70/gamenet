@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabase'
+import { useAuth } from '../../contexts/AuthContext'
 import { fa, faDT, LEDGER_LABEL, saleMethodLabel, type CafePerson, type CafeLedger, type CafeSale, type CafeProduct } from '../../lib/cafe'
 import { Modal, Field, Msg, Empty, Loading, Confirm } from './ui'
+import SaleEditModal from './SaleEditModal'
 
 function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean)
@@ -12,7 +14,6 @@ function initials(name: string): string {
 type PayMode = 'cash' | 'card' | 'credit' | 'mixed'
 type PayField = 'cash' | 'card' | 'credit'
 type BuyLine = { qty: number; price: number }
-type EditLine = { key: string; product_id: string | null; name: string; qty: number; price: number; cost: number }
 type ProfileTab = 'buy' | 'sales' | 'ledger'
 
 function amountsFor(mode: PayMode, manual: Record<PayField, string>, payable: number): Record<PayField, number> {
@@ -44,16 +45,13 @@ export default function CafeAccounts(){
   const [buySearch, setBuySearch] = useState('')
   const [buyMode, setBuyMode] = useState<PayMode>('credit')
   const [buyManual, setBuyManual] = useState<Record<PayField, string>>({ cash: '', card: '', credit: '' })
+  const [activeBuyField, setActiveBuyField] = useState<PayField>('cash')
   const [buyDiscount, setBuyDiscount] = useState('')
-  // ویرایش فروش
+  // ویرایش فروش (مودال مشترک)
   const [editSale, setEditSale] = useState<CafeSale | null>(null)
-  const [editLines, setEditLines] = useState<EditLine[]>([])
-  const [editMode, setEditMode] = useState<PayMode>('credit')
-  const [editManual, setEditManual] = useState<Record<PayField, string>>({ cash: '', card: '', credit: '' })
-  const [editDiscount, setEditDiscount] = useState('')
-  const [editAddId, setEditAddId] = useState('')
   const [cancelTarget, setCancelTarget] = useState<CafeSale | null>(null)
   const [reverseTarget, setReverseTarget] = useState<CafeLedger | null>(null)
+  const { isAdmin } = useAuth() as any
 
   const load = async () => {
     setLoading(true)
@@ -131,6 +129,20 @@ export default function CafeAccounts(){
   const setBuyQty = (id: string, qn: number) => setBuyCart(c => { const n = { ...c }; if (qn < 1) delete n[id]; else n[id] = { ...n[id], qty: qn }; return n })
   const setBuyPrice = (id: string, v: number) => setBuyCart(c => ({ ...c, [id]: { ...c[id], price: Math.max(0, v) } }))
 
+  const keyPressBuy = (k: string) => {
+    setBuyManual(prev => {
+      const cur = prev[activeBuyField]
+      if (k === 'del') return { ...prev, [activeBuyField]: cur.slice(0, -1) }
+      if (k === 'clear') return { ...prev, [activeBuyField]: '' }
+      if (k === 'fill') {
+        const others = (activeBuyField === 'cash' ? 0 : Number(prev.cash) || 0) + (activeBuyField === 'card' ? 0 : Number(prev.card) || 0) + (activeBuyField === 'credit' ? 0 : Number(prev.credit) || 0)
+        return { ...prev, [activeBuyField]: String(Math.max(0, buyPayable - others)) }
+      }
+      if (cur.replace(/\D/g, '').length >= 12) return prev
+      return { ...prev, [activeBuyField]: (cur === '0' ? '' : cur) + k }
+    })
+  }
+
   const submitBuy = async () => {
     if (!detailId) return
     const items = Object.entries(buyCart).map(([product_id, r]) => ({ product_id, qty: r.qty, unit_price: r.price }))
@@ -152,63 +164,8 @@ export default function CafeAccounts(){
     load()
   }
 
-  // ── ویرایش فروش ثبت‌شده ──
-  const editSubtotal = editLines.reduce((s, l) => s + l.qty * l.price, 0)
-  const editDisc = Math.min(Number(editDiscount) || 0, editSubtotal)
-  const editPayable = editSubtotal - editDisc
-  const editPay = amountsFor(editMode, editManual, editPayable)
-  const editRemainder = editPayable - (editPay.cash + editPay.card + editPay.credit)
-
-  const openEditSale = (s: CafeSale) => {
-    setEditSale(s)
-    setEditLines((s.cafe_sale_items || []).map(it => ({
-      key: it.product_id || ('legacy-' + it.id), product_id: it.product_id, name: it.product_name,
-      qty: it.qty, price: it.unit_price, cost: it.unit_cost,
-    })))
-    let c = Number(s.cash_amount) || 0, d = Number(s.card_amount) || 0, cr = Number(s.credit_amount) || 0
-    if (c + d + cr === 0 && Number(s.total) > 0) {
-      if (s.method === 'cash') c = Number(s.total); else if (s.method === 'card') d = Number(s.total); else cr = Number(s.total)
-    }
-    const active = [c > 0, d > 0, cr > 0].filter(Boolean).length
-    setEditMode(active > 1 ? 'mixed' : cr > 0 ? 'credit' : d > 0 ? 'card' : 'cash')
-    setEditManual({ cash: String(c || ''), card: String(d || ''), credit: String(cr || '') })
-    setEditDiscount(String(s.discount || 0) === '0' ? '' : String(s.discount || 0))
-    setEditAddId('')
-  }
-
-  const setEditLineQty = (key: string, qn: number) => setEditLines(ls => qn < 1 ? ls.filter(l => l.key !== key) : ls.map(l => l.key === key ? { ...l, qty: qn } : l))
-  const setEditLinePrice = (key: string, v: number) => setEditLines(ls => ls.map(l => l.key === key ? { ...l, price: Math.max(0, v) } : l))
-
-  const addEditLine = () => {
-    const p = products.find(x => x.id === editAddId)
-    if (!p) return
-    setEditLines(ls => {
-      const ex = ls.find(l => l.product_id === p.id)
-      if (ex) return ls.map(l => l.product_id === p.id ? { ...l, qty: l.qty + 1 } : l)
-      return [...ls, { key: p.id, product_id: p.id, name: p.name, qty: 1, price: p.sell_price, cost: p.buy_price }]
-    })
-    setEditAddId('')
-  }
-
-  const submitEdit = async () => {
-    if (!editSale || !detailId) return
-    if (!editLines.length) { setMsg({ t: 'فروش باید حداقل یک قلم داشته باشد', ok: false }); return }
-    if (editRemainder !== 0) { setMsg({ t: editRemainder > 0 ? `پرداخت ناقص است — ${fa(editRemainder)} ت مانده` : 'مجموع پرداخت بیش از مبلغ است', ok: false }); return }
-    setBusy(true)
-    const { error } = await supabase.rpc('cafe_edit_sale', {
-      p_sale_id: editSale.id,
-      p_items: editLines.map(l => ({ product_id: l.product_id, product_name: l.name, qty: l.qty, unit_price: l.price, unit_cost: l.cost })),
-      p_payments: { cash: editPay.cash, card: editPay.card, credit: editPay.credit },
-      p_discount: editDisc,
-      p_person_id: detailId,
-      p_person_name: null,
-    })
-    setBusy(false)
-    if (error) { setMsg({ t: error.message, ok: false }); return }
-    setEditSale(null)
-    setMsg({ t: '✅ فروش ویرایش شد — موجودی و بدهی/صندوق اصلاح شد', ok: true })
-    load()
-  }
+  // ── ویرایش فروش ثبت‌شده (مودال مشترک SaleEditModal) ──
+  const openEditSale = (s: CafeSale) => setEditSale(s)
 
   const doCancelSale = async () => {
     if (!cancelTarget) return
@@ -247,16 +204,6 @@ export default function CafeAccounts(){
     <div className="cafe-seg">
       {([['cash', '💵\nنقدی'], ['card', '💳\nکارت‌خوان'], ['credit', '📒\nنسیه'], ['mixed', '◐\nترکیبی']] as [PayMode, string][]).map(([m, label]) => (
         <button key={m} className={mode === m ? 'on' : ''} onClick={() => setMode(m)}>{label}</button>
-      ))}
-    </div>
-  )
-  const manualRow = (manual: Record<PayField, string>, setManual: (m: Record<PayField, string>) => void) => (
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 6, marginTop: 8 }}>
-      {([['cash', '💵 نقدی'], ['card', '💳 کارت'], ['credit', '📒 نسیه']] as [PayField, string][]).map(([f, label]) => (
-        <label key={f} style={{ display: 'block' }}>
-          <div style={{ fontSize: 10.5, color: 'var(--muted)', marginBottom: 3 }}>{label}</div>
-          <input className="input" type="number" min={0} inputMode="numeric" value={manual[f]} onChange={e => setManual({ ...manual, [f]: e.target.value })} placeholder="۰" style={{ padding: '8px 10px', fontSize: 13 }} />
-        </label>
       ))}
     </div>
   )
@@ -301,8 +248,12 @@ export default function CafeAccounts(){
                       {b > 0 ? `بدهکار: ${fa(b)} ت` : b < 0 ? `بستانکار: ${fa(-b)} ت` : 'تسویه ✅'}
                     </span>
                     <button className="btn btn-primary btn-sm" onClick={() => openProfile(p)}>پروفایل</button>
-                    <button className="btn btn-ghost btn-sm" onClick={() => { setEditId(p.id); setForm({ name: p.name, phone: p.phone || '', note: p.note || '', kind: (p.kind as any) || 'customer' }); setOpenPerson(true) }}>ویرایش</button>
-                    <button className="btn btn-ghost btn-sm" onClick={() => delPerson(p)} style={{ color: '#ff6b7a' }}>حذف</button>
+                    {isAdmin && (
+                      <>
+                        <button className="btn btn-ghost btn-sm" onClick={() => { setEditId(p.id); setForm({ name: p.name, phone: p.phone || '', note: p.note || '', kind: (p.kind as any) || 'customer' }); setOpenPerson(true) }}>ویرایش</button>
+                        <button className="btn btn-ghost btn-sm" onClick={() => delPerson(p)} style={{ color: '#ff6b7a' }}>حذف</button>
+                      </>
+                    )}
                   </div>
                 </div>
               </div>
@@ -415,8 +366,41 @@ export default function CafeAccounts(){
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 8, marginTop: 10 }}>
                   <Field label="تخفیف (تومان)"><input className="input" type="number" min={0} value={buyDiscount} onChange={e => setBuyDiscount(e.target.value)} placeholder="۰" /></Field>
                 </div>
+                {buySubtotal > 0 && (
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    {[10, 20, 50].map(pct => (
+                      <button key={pct} className="cafe-chip" style={{ minHeight: 30, padding: '4px 10px', fontSize: 11 }} onClick={() => setBuyDiscount(String(Math.floor(buySubtotal * pct / 100)))}>{fa(pct)}٪</button>
+                    ))}
+                  </div>
+                )}
                 {segRow(buyMode, setBuyMode)}
-                {buyMode === 'mixed' && manualRow(buyManual, setBuyManual)}
+                {buyMode === 'mixed' && (
+                  <div style={{ marginTop: 8, display: 'grid', gap: 8 }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 6 }}>
+                      {([['cash', '💵 نقدی'], ['card', '💳 کارت'], ['credit', '📒 نسیه']] as [PayField, string][]).map(([f, label]) => (
+                        <label key={f} style={{ display: 'block' }}>
+                          <div style={{ fontSize: 10.5, color: 'var(--muted)', marginBottom: 3 }}>{label}</div>
+                          <input
+                            className={'input cafe-pay-field' + (activeBuyField === f ? ' active' : '')}
+                            type="number" min={0} inputMode="numeric" value={buyManual[f]}
+                            onFocus={() => setActiveBuyField(f)}
+                            onChange={e => setBuyManual({ ...buyManual, [f]: e.target.value })}
+                            placeholder="۰" style={{ padding: '8px 10px', fontSize: 13 }}
+                          />
+                        </label>
+                      ))}
+                    </div>
+                    <div className="cafe-keypad">
+                      {['1','2','3','4','5','6','7','8','9'].map(k => (
+                        <button key={k} className="cafe-key" onClick={() => keyPressBuy(k)}>{k}</button>
+                      ))}
+                      <button className="cafe-key" onClick={() => keyPressBuy('clear')} style={{ fontSize: 13 }}>پاک</button>
+                      <button className="cafe-key" onClick={() => keyPressBuy('0')}>0</button>
+                      <button className="cafe-key" onClick={() => keyPressBuy('del')}>⌫</button>
+                    </div>
+                    <button className="btn btn-ghost btn-sm" onClick={() => keyPressBuy('fill')}>باقی‌مانده را در فیلد انتخاب‌شده پر کن</button>
+                  </div>
+                )}
                 {buyMode === 'mixed' && buyRemainder !== 0 && (
                   <div style={{ fontSize: 12, color: buyRemainder > 0 ? '#ffb84d' : '#ff6b7a', fontWeight: 800, marginTop: 6 }}>
                     {buyRemainder > 0 ? `${fa(buyRemainder)} تومان مانده` : `${fa(-buyRemainder)} تومان اضافه`}
@@ -468,30 +452,35 @@ export default function CafeAccounts(){
             {/* تب گردش حساب + بدهی/تسویه دستی */}
             {profileTab === 'ledger' && (
               <div style={{ marginTop: 12 }}>
-                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
-                  <button className={entry.type === 'debt' ? 'btn btn-primary btn-sm' : 'btn btn-ghost btn-sm'} onClick={() => setEntry({ ...entry, type: 'debt' })}>+ بدهی / خرید دستی</button>
-                  <button className={entry.type === 'settle' ? 'btn btn-primary btn-sm' : 'btn btn-ghost btn-sm'} onClick={() => setEntry({ ...entry, type: 'settle' })}>💵 تسویه (کم کردن بدهی)</button>
-                  {entry.type === 'settle' && detailBalance > 0 && (
-                    <button className="btn btn-ghost btn-sm" style={{ color: 'var(--accent)' }} onClick={() => setEntry({ ...entry, amount: String(detailBalance) })}>
-                      تسویه کامل ({fa(detailBalance)} ت)
-                    </button>
-                  )}
-                </div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 8 }}>
-                  <Field label="مبلغ (تومان)"><input className="input" type="number" min={1} value={entry.amount} onChange={e => setEntry({ ...entry, amount: e.target.value })} /></Field>
-                  <Field label="یادداشت"><input className="input" value={entry.note} onChange={e => setEntry({ ...entry, note: e.target.value })} /></Field>
-                </div>
-                {entry.type === 'settle' && (
-                  <Field label="روش دریافت تسویه">
-                    <div style={{ display: 'flex', gap: 6 }}>
-                      <button className={settleMethod === 'cash' ? 'btn btn-primary btn-sm' : 'btn btn-ghost btn-sm'} onClick={() => setSettleMethod('cash')}>💵 نقدی</button>
-                      <button className={settleMethod === 'card' ? 'btn btn-primary btn-sm' : 'btn btn-ghost btn-sm'} onClick={() => setSettleMethod('card')}>💳 کارت‌خوان</button>
+                {isAdmin && (
+                  <>
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
+                      <button className={entry.type === 'debt' ? 'btn btn-primary btn-sm' : 'btn btn-ghost btn-sm'} onClick={() => setEntry({ ...entry, type: 'debt' })}>+ بدهی / خرید دستی</button>
+                      <button className={entry.type === 'settle' ? 'btn btn-primary btn-sm' : 'btn btn-ghost btn-sm'} onClick={() => setEntry({ ...entry, type: 'settle' })}>💵 تسویه (کم کردن بدهی)</button>
+                      {entry.type === 'settle' && detailBalance > 0 && (
+                        <button className="btn btn-ghost btn-sm" style={{ color: 'var(--accent)' }} onClick={() => setEntry({ ...entry, amount: String(detailBalance) })}>
+                          تسویه کامل ({fa(detailBalance)} ت)
+                        </button>
+                      )}
                     </div>
-                  </Field>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 8 }}>
+                      <Field label="مبلغ (تومان)"><input className="input" type="number" min={1} value={entry.amount} onChange={e => setEntry({ ...entry, amount: e.target.value })} /></Field>
+                      <Field label="یادداشت"><input className="input" value={entry.note} onChange={e => setEntry({ ...entry, note: e.target.value })} /></Field>
+                    </div>
+                    {entry.type === 'settle' && (
+                      <Field label="روش دریافت تسویه">
+                        <div style={{ display: 'flex', gap: 6 }}>
+                          <button className={settleMethod === 'cash' ? 'btn btn-primary btn-sm' : 'btn btn-ghost btn-sm'} onClick={() => setSettleMethod('cash')}>💵 نقدی</button>
+                          <button className={settleMethod === 'card' ? 'btn btn-primary btn-sm' : 'btn btn-ghost btn-sm'} onClick={() => setSettleMethod('card')}>💳 کارت‌خوان</button>
+                        </div>
+                      </Field>
+                    )}
+                    <button className="btn btn-primary" disabled={busy} onClick={submitEntry} style={{ width: '100%', minHeight: 46, fontWeight: 900 }}>
+                      {busy ? '…' : entry.type === 'debt' ? 'ثبت بدهی' : 'ثبت تسویه (به صندوق اضافه می‌شود)'}
+                    </button>
+                  </>
                 )}
-                <button className="btn btn-primary" disabled={busy} onClick={submitEntry} style={{ width: '100%', minHeight: 46, fontWeight: 900 }}>
-                  {busy ? '…' : entry.type === 'debt' ? 'ثبت بدهی' : 'ثبت تسویه (به صندوق اضافه می‌شود)'}
-                </button>
+                {!isAdmin && <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 10 }}>ثبت بدهی/تسویه فقط توسط مدیر انجام می‌شود — نمایش برای پرسنل فقط خواندنی است.</div>}
 
                 <div style={{ borderTop: '1px solid var(--line)', marginTop: 14, paddingTop: 12 }}>
                   {detailRows.length === 0 ? <div style={{ fontSize: 12, color: 'var(--muted)' }}>گردشی ثبت نشده.</div> : (
@@ -510,7 +499,7 @@ export default function CafeAccounts(){
                               </div>
                               <div style={{ fontSize: 10.5, color: 'var(--muted)', marginTop: 2 }}>{faDT(l.created_at)} · ثبت‌کننده: {l.profiles?.username || '—'}{l.ref_sale_id ? ' · خرید بوفه' : ''}</div>
                             </div>
-                            {canReverse && <button className="btn btn-ghost btn-sm" style={{ color: '#ffb84d' }} onClick={() => setReverseTarget(l)}>برگشت این خرید</button>}
+                            {isAdmin && canReverse && <button className="btn btn-ghost btn-sm" style={{ color: '#ffb84d' }} onClick={() => setReverseTarget(l)}>برگشت این خرید</button>}
                           </div>
                         )
                       })}
@@ -523,58 +512,8 @@ export default function CafeAccounts(){
         )}
       </Modal>
 
-      {/* ویرایش فروش ثبت‌شده */}
-      <Modal open={!!editSale} onClose={() => setEditSale(null)} title={editSale ? `ویرایش خرید — ${fa(editSale.total)} تومان` : 'ویرایش خرید'} wide>
-        <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 10, lineHeight: 1.9 }}>
-          مشتری: <b style={{ color: 'var(--text)' }}>{detail?.name || '—'}</b> · اقلام، تعداد، قیمت یا روش پرداخت را عوض کنید؛ موجودی انبار و بدهی/صندوق در همان لحظه اصلاح می‌شود.
-        </div>
-
-        <div style={{ display: 'grid', gap: 7 }}>
-          {editLines.map(l => (
-            <div key={l.key} className="cafe-line">
-              <div className="nm">
-                <div style={{ fontWeight: 900, fontSize: 12.5 }}>{l.name}</div>
-                {!l.product_id && <div style={{ fontSize: 10, color: '#ffb84d' }}>محصول حذف‌شده — بدون اثر انبار</div>}
-              </div>
-              <button className="cafe-step" onClick={() => setEditLineQty(l.key, l.qty - 1)}>−</button>
-              <span style={{ fontWeight: 950, minWidth: 20, textAlign: 'center' }}>{fa(l.qty)}</span>
-              <button className="cafe-step" onClick={() => setEditLineQty(l.key, l.qty + 1)}>+</button>
-              <input className="input" type="number" min={0} value={l.price} onChange={e => setEditLinePrice(l.key, Number(e.target.value))} style={{ width: 72, minWidth: 0, flexShrink: 1, padding: '5px 8px', fontSize: 12 }} aria-label="قیمت واحد" />
-              <span className="tot" style={{ fontWeight: 900, fontSize: 12.5, textAlign: 'left', color: 'var(--accent)' }}>{fa(l.qty * l.price)} ت</span>
-              <button className="btn btn-ghost btn-sm" style={{ color: '#ff6b7a', padding: '4px 8px' }} onClick={() => setEditLines(ls => ls.filter(x => x.key !== l.key))} aria-label="حذف قلم">✕</button>
-            </div>
-          ))}
-          {editLines.length === 0 && <Empty text="همه اقلام حذف شده‌اند — محصول اضافه کنید یا فروش را لغو کنید." />}
-        </div>
-
-        <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
-          <select className="input" value={editAddId} onChange={e => setEditAddId(e.target.value)} style={{ flex: '1 1 200px', padding: '8px 12px', fontSize: 13 }}>
-            <option value="">— افزودن محصول —</option>
-            {products.map(p => <option key={p.id} value={p.id}>{p.name} — {fa(p.sell_price)} ت (موجودی {fa(p.stock)})</option>)}
-          </select>
-          <button className="btn btn-ghost btn-sm" disabled={!editAddId} onClick={addEditLine} style={{ minHeight: 40 }}>+ افزودن</button>
-        </div>
-
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 8, marginTop: 10 }}>
-          <Field label="تخفیف (تومان)"><input className="input" type="number" min={0} value={editDiscount} onChange={e => setEditDiscount(e.target.value)} placeholder="۰" /></Field>
-        </div>
-        <div style={{ fontSize: 11, color: 'var(--muted)', margin: '4px 0 7px' }}>روش پرداخت</div>
-        {segRow(editMode, setEditMode)}
-        {editMode === 'mixed' && manualRow(editManual, setEditManual)}
-        {editMode === 'mixed' && editRemainder !== 0 && (
-          <div style={{ fontSize: 12, color: editRemainder > 0 ? '#ffb84d' : '#ff6b7a', fontWeight: 800, marginTop: 6 }}>
-            {editRemainder > 0 ? `${fa(editRemainder)} تومان مانده` : `${fa(-editRemainder)} تومان اضافه`}
-          </div>
-        )}
-
-        <div className="cafe-total">
-          <span style={{ fontSize: 12, color: 'var(--muted)' }}>مبلغ جدید خرید{editSale && editPayable !== editSale.total ? ` (قبلی: ${fa(editSale.total)} ت)` : ''}</span>
-          <span className="v">{fa(editPayable)} <span style={{ fontSize: 13 }}>تومان</span></span>
-        </div>
-        <button className="btn btn-primary" disabled={busy || !editLines.length || editRemainder !== 0} onClick={submitEdit} style={{ width: '100%', minHeight: 50, fontSize: 15, fontWeight: 900, marginTop: 10 }}>
-          {busy ? '…' : 'ذخیره تغییرات فروش'}
-        </button>
-      </Modal>
+      {/* ویرایش فروش (مودال مشترک) */}
+      <SaleEditModal sale={editSale} personName={detail?.name} onClose={() => setEditSale(null)} onSaved={() => { setEditSale(null); setMsg({ t: '✅ فروش ویرایش شد — موجودی و بدهی/صندوق اصلاح شد', ok: true }); load() }} />
 
       {/* تأییدها */}
       <Confirm

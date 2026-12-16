@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { WIDGET_CATALOG, type Widget, type WidgetType, newId } from '../lib/widgets'
 import { useTheme, DEFAULT_BRAND, type Brand } from '../contexts/ThemeContext'
@@ -122,6 +123,10 @@ export default function AdminSettings() {
         <button className="btn btn-primary" disabled={saving} onClick={save}>{saving ? 'در حال ذخیره…' : 'ذخیره'}</button>
       </div>
       {msg && <div style={{ marginBottom: 12, padding: '10px 12px', borderRadius: 10, background: msg.startsWith('✅') ? 'rgba(0,229,160,.12)' : 'rgba(255,60,90,.12)', border: `1px solid ${msg.startsWith('✅') ? 'rgba(0,229,160,.3)' : 'rgba(255,60,90,.3)'}`, color: msg.startsWith('✅') ? 'var(--accent)' : '#ff6b7a', fontSize: 13 }}>{msg}</div>}
+      <div style={{ marginBottom: 14, padding: '10px 12px', borderRadius: 12, background: 'rgba(99,102,241,.10)', border: '1px solid rgba(99,102,241,.22)', fontSize: 12, display: 'flex', gap: 10, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
+        <span>🧩 برای چیدمان کامل صفحه اصلی، افزودن اسلایدر، تغییر استایل‌ها و انتشار نسخه‌ای از <b>صفحه‌ساز</b> استفاده کنید. تنظیمات این صفحه همچنان برای متن‌ها و هویت سایت کار می‌کند.</span>
+        <Link to="/admin/builder" className="btn btn-primary btn-sm" style={{ whiteSpace: 'nowrap' }}>رفتن به صفحه‌ساز</Link>
+      </div>
 
       {/* ── Brand / Site identity */}
       <Card title="🌐 هویت سایت — نام، متا، لوگو و آیکون">

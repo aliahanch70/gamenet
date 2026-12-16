@@ -23,7 +23,7 @@ grant execute on function public.cafe_access() to authenticated;
 do $$
 declare t text;
 begin
-  foreach t in array array['cafe_products','cafe_people','cafe_sales','cafe_sale_items','cafe_stock_moves','cafe_day_open','cafe_day_close'] loop
+  foreach t in array array['cafe_products','cafe_people','cafe_sales','cafe_sale_items','cafe_stock_moves','cafe_ledger','cafe_day_open','cafe_day_close'] loop
     execute format('drop policy if exists "cafe staff read" on public.%I', t);
     execute format('create policy "cafe staff read" on public.%I for select using (public.cafe_access())', t);
   end loop;

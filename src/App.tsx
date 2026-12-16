@@ -16,6 +16,7 @@ const AdminHouse = lazy(() => import('./pages/AdminHouse'))
 const AdminSettings = lazy(() => import('./pages/AdminSettings'))
 const AdminDesign = lazy(() => import('./pages/AdminDesign'))
 const AdminCafe = lazy(() => import('./pages/AdminCafe'))
+const AdminBuilder = lazy(() => import('./pages/AdminBuilder'))
 const AdminLayout = lazy(() => import('./components/AdminLayout'))
 const Reels = lazy(() => import('./pages/Reels'))
 
@@ -108,6 +109,7 @@ export default function App(){
             <Route path="settings" element={<Suspense fallback={<AdminFallback/>}><AdminSettings/></Suspense>}/>
             <Route path="design" element={<Suspense fallback={<AdminFallback/>}><AdminDesign/></Suspense>}/>
             <Route path="cafe" element={<Suspense fallback={<AdminFallback/>}><AdminCafe/></Suspense>}/>
+            <Route path="builder" element={<Suspense fallback={<AdminFallback/>}><AdminBuilder/></Suspense>}/>
           </Route>
           <Route path="/cafe" element={<GuardCafe><Suspense fallback={<AdminFallback/>}><AdminCafe/></Suspense></GuardCafe>}/>
           <Route path="*" element={<Navigate to="/" replace/>}/>

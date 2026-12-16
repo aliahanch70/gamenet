@@ -2336,22 +2336,6 @@ body.has-reels .modern-nav, body.has-reels .mobile-bottom-nav{ display:none !imp
 }
 .cafe-hero-title{font-size:clamp(20px,3.4vw,27px);font-weight:950;letter-spacing:-.02em}
 .cafe-hero-sub{font-size:12px;color:var(--muted);margin-top:4px;line-height:1.8}
-.cafe-hero-cash{text-align:left}
-.cafe-hero-cash .v{font-size:clamp(22px,4vw,32px);font-weight:950;color:var(--accent);line-height:1.2}
-.cafe-hero-cash .l{font-size:11px;color:var(--muted)}
-
-.cafe-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(158px,1fr));gap:10px}
-.cafe-tile{
-  display:flex;align-items:center;gap:10px;
-  background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:12px 13px;
-  transition:transform .16s ease,border-color .16s ease;
-}
-.cafe-tile:hover{transform:translateY(-2px);border-color:color-mix(in srgb,var(--accent) 40%, transparent)}
-.cafe-tile .ic{width:40px;height:40px;flex-shrink:0;border-radius:12px;display:grid;place-items:center;font-size:18px;
-  background:color-mix(in srgb,var(--accent) 12%, transparent);border:1px solid color-mix(in srgb,var(--accent) 22%, transparent)}
-.cafe-tile .l{font-size:10.5px;color:var(--muted)}
-.cafe-tile .v{font-size:16px;font-weight:950;margin-top:1px;overflow-wrap:anywhere}
-.cafe-tile>span:last-child{min-width:0}
 
 .cafe-actions{display:flex;gap:8px;flex-wrap:wrap}
 .cafe-action{
@@ -2471,6 +2455,13 @@ body.has-reels .modern-nav, body.has-reels .mobile-bottom-nav{ display:none !imp
 .hist-filter{display:inline-flex;align-items:center;gap:6px;min-height:38px;padding:6px 14px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--muted);font-family:var(--site-font);font-size:12.5px;font-weight:800;cursor:pointer;transition:all .15s}
 .hist-filter.on{background:var(--accent);border-color:transparent;color:#052e16}
 .hist-filter:active{transform:scale(.96)}
+
+/* ── چاپ رسید ── */
+@media print{
+  body *{visibility:hidden !important}
+  .receipt-print, .receipt-print *{visibility:visible !important}
+  .receipt-print{position:absolute !important;top:0;right:0;left:0;width:100%;max-width:none;background:#fff !important;color:#000 !important;border-radius:0 !important;padding:24px !important}
+}
 
 /* ── موبایل: نوار ثابت سبد + اهداف لمسی بزرگ‌تر ── */
 .cafe-mobilebar{display:none}

@@ -2,12 +2,60 @@ import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import { fa, faDT, saleMethodLabel, salePersonLabel, type CafeProduct, type CafePerson, type CafeSale } from '../../lib/cafe'
 import { Field, Msg, Empty, Modal, Loading } from './ui'
+import SaleEditModal from './SaleEditModal'
 
 type CartRow = { qty: number; price: number }
 type PayMode = 'cash' | 'card' | 'credit' | 'mixed'
 type PayField = 'cash' | 'card' | 'credit'
+type Receipt = { at: string; items: { name: string; qty: number; price: number }[]; subtotal: number; discount: number; total: number; method: string; person: string }
 
-export default function CafeSales({ onSold }:{ onSold?: () => void }){
+function amountsFor(mode: PayMode, manual: Record<PayField, string>, payable: number): Record<PayField, number> {
+  if (mode === 'mixed') return { cash: Number(manual.cash) || 0, card: Number(manual.card) || 0, credit: Number(manual.credit) || 0 }
+  if (mode === 'cash') return { cash: payable, card: 0, credit: 0 }
+  if (mode === 'card') return { cash: 0, card: payable, credit: 0 }
+  return { cash: 0, card: 0, credit: payable }
+}
+
+/** رسید قابل چاپ/ارسال */
+function ReceiptView({ r, onClose }:{ r: Receipt; onClose: () => void }){
+  const text =
+    `🧾 رسید گیم‌نت\n${faDT(r.at)}\n` +
+    r.items.map(i => `• ${i.name} × ${fa(i.qty)} = ${fa(i.qty * i.price)} ت`).join('\n') +
+    `\nجمع: ${fa(r.subtotal)} ت` + (r.discount ? `\nتخفیف: ${fa(r.discount)} ت` : '') +
+    `\nقابل پرداخت: ${fa(r.total)} ت` +
+    `\nپرداخت: ${r.method}` + (r.person ? `\nمشتری: ${r.person}` : '')
+
+  return (
+    <Modal open onClose={onClose} title="رسید فروش">
+      <div className="receipt-print" style={{ background: '#fff', color: '#111', borderRadius: 14, padding: '16px 18px', direction: 'rtl', fontFamily: 'var(--site-font)' }}>
+        <div style={{ textAlign: 'center', borderBottom: '1px dashed #999', paddingBottom: 10, marginBottom: 10 }}>
+          <div style={{ fontWeight: 950, fontSize: 17 }}>🧾 گیم‌نت — بوفه</div>
+          <div style={{ fontSize: 12, marginTop: 4 }}>{faDT(r.at)}</div>
+        </div>
+        {r.items.map((i, idx) => (
+          <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, padding: '3px 0' }}>
+            <span>{i.name} × {fa(i.qty)}</span>
+            <b>{fa(i.qty * i.price)} ت</b>
+          </div>
+        ))}
+        <div style={{ borderTop: '1px dashed #999', marginTop: 10, paddingTop: 8, fontSize: 13 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>جمع اقلام</span><b>{fa(r.subtotal)} ت</b></div>
+          {!!r.discount && <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>تخفیف</span><b>−{fa(r.discount)} ت</b></div>}
+          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 15, marginTop: 4 }}><span>قابل پرداخت</span><b>{fa(r.total)} ت</b></div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 2 }}><span>روش پرداخت</span><b>{r.method}</b></div>
+          {!!r.person && <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>مشتری</span><b>{r.person}</b></div>}
+        </div>
+        <div style={{ textAlign: 'center', fontSize: 11, marginTop: 12, color: '#555' }}>با تشکر از خرید شما 🌸</div>
+      </div>
+      <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
+        <button className="btn btn-primary btn-sm" style={{ flex: 1, minHeight: 44 }} onClick={() => window.print()}>🖨 چاپ رسید</button>
+        <a className="btn btn-ghost btn-sm" style={{ flex: 1, minHeight: 44, textDecoration: 'none' }} href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer">📲 ارسال واتساپ</a>
+      </div>
+    </Modal>
+  )
+}
+
+export default function CafeSales(){
   const [products, setProducts] = useState<CafeProduct[]>([])
   const [people, setPeople] = useState<CafePerson[]>([])
   const [sales, setSales] = useState<CafeSale[]>([])
@@ -31,6 +79,12 @@ export default function CafeSales({ onSold }:{ onSold?: () => void }){
   const [cancelSale, setCancelSale] = useState<CafeSale | null>(null)
   const [cancelReason, setCancelReason] = useState('')
   const [cancelBusy, setCancelBusy] = useState(false)
+  const [editSale, setEditSale] = useState<CafeSale | null>(null)
+  const [receipt, setReceipt] = useState<Receipt | null>(null)
+  // فیلتر فروش‌های اخیر
+  const [fQ, setFQ] = useState('')
+  const [fMethod, setFMethod] = useState<'all' | 'cash' | 'card' | 'credit'>('all')
+  const [fToday, setFToday] = useState(false)
 
   const load = async (lim = limit) => {
     setLoading(true)
@@ -44,7 +98,7 @@ export default function CafeSales({ onSold }:{ onSold?: () => void }){
       if (firstErr) setMsg({ t: 'خطا در بارگذاری داده‌ها: ' + firstErr.message, ok: false })
       setProducts((ps as CafeProduct[]) || [])
       setPeople((ppl as CafePerson[]) || [])
-      setSales((((ss as any[]) || []).map(s => ({ ...s, profiles: s.profiles ?? s.cafe_sales_created_by_fkey ?? null })) as CafeSale[]) || [])
+      setSales(((((ss as any[]) || []).map(s => ({ ...s, profiles: s.profiles ?? s.cafe_sales_created_by_fkey ?? null })) as CafeSale[])) || [])
     } catch (err: any) {
       console.error('[cafe sales load]', err)
       setMsg({ t: 'خطا در بارگذاری داده‌ها: ' + (err?.message || err), ok: false })
@@ -63,19 +117,24 @@ export default function CafeSales({ onSold }:{ onSold?: () => void }){
   const disc = Math.min(Number(discount) || 0, subtotal)
   const payable = subtotal - disc
   const cartCount = Object.values(cart).reduce((s, r) => s + r.qty, 0)
-
-  const pay: Record<PayField, number> = payMode === 'mixed'
-    ? { cash: Number(manual.cash) || 0, card: Number(manual.card) || 0, credit: Number(manual.credit) || 0 }
-    : payMode === 'cash' ? { cash: payable, card: 0, credit: 0 }
-    : payMode === 'card' ? { cash: 0, card: payable, credit: 0 }
-    : { cash: 0, card: 0, credit: payable }
+  const pay = amountsFor(payMode, manual, payable)
   const paidSum = pay.cash + pay.card + pay.credit
   const remainder = payable - paidSum
+  const filteredProducts = q ? products.filter(p => p.name.includes(q) || p.category.includes(q)) : products
+
+  /** تخفیف درصدی سریع */
+  const setPercent = (pct: number) => setDiscount(String(Math.floor(subtotal * pct / 100)))
+
+  const payAll = (m: PayMode) => {
+    if (m === 'mixed') { setManual({ cash: '', card: '', credit: '' }) }
+    setPayMode(m)
+  }
+  const presetActive = (m: PayMode) => payable > 0 && paidSum === payable && (m === 'mixed' ? payMode === 'mixed' : payMode === m)
 
   const addToCart = (p: CafeProduct) => {
     setMsg(null)
     const cur = cart[p.id]?.qty || 0
-    if (cur >= p.stock) { setMsg({ t: `موجودی «${p.name}» تمام شده (${fa(p.stock)} عدد)` , ok: false }); return }
+    if (cur >= p.stock) { setMsg({ t: `موجودی «${p.name}» تمام شده (${fa(p.stock)} عدد)`, ok: false }); return }
     setCart(c => ({ ...c, [p.id]: { qty: cur + 1, price: c[p.id]?.price ?? p.sell_price } }))
   }
   const setQty = (id: string, qn: number) => setCart(c => { const n = { ...c }; if (qn < 1) delete n[id]; else n[id] = { ...n[id], qty: qn }; return n })
@@ -102,14 +161,16 @@ export default function CafeSales({ onSold }:{ onSold?: () => void }){
     })
   }
 
+  /** هشدار نام تکراری مشتری */
+  const manualName = personName.trim()
+  const duplicatePerson = manualName && !personId ? people.find(p => p.name.trim() === manualName) : undefined
+
   const submit = async () => {
     const items = Object.entries(cart).map(([product_id, r]) => ({ product_id, qty: r.qty, unit_price: r.price }))
     if (!items.length) { setMsg({ t: 'سبد فروش خالی است', ok: false }); return }
     if (remainder !== 0) { setMsg({ t: remainder > 0 ? `مبلغ پرداخت ناقص است — ${fa(remainder)} تومان باقی مانده` : 'مجموع پرداخت‌ها بیش از مبلغ قابل پرداخت است', ok: false }); return }
-    const manualName = personName.trim()
     if (pay.credit > 0 && !personId && !manualName) { setMsg({ t: 'برای بخش نسیه، مشتری را انتخاب کنید یا نامش را دستی بنویسید', ok: false }); return }
     setBusy(true)
-    // شخص دستی: برای نسیه حتماً حساب ساخته می‌شود؛ برای نقدی/کارت فقط اگر کاربر خواسته باشد
     let pid: string | null = personId || null
     if (manualName && !pid && (pay.credit > 0 || autoRegister)) {
       const { data: newId, error: pErr } = await supabase.rpc('cafe_person_save', { p_id: null, p_name: manualName, p_phone: personPhone.trim() || null, p_note: null, p_is_active: true, p_kind: 'customer' })
@@ -126,10 +187,17 @@ export default function CafeSales({ onSold }:{ onSold?: () => void }){
     })
     setBusy(false)
     if (error) { setMsg({ t: error.message, ok: false }); return }
+    const r: Receipt = {
+      at: new Date().toISOString(),
+      items: items.map(i => ({ name: products.find(p => p.id === i.product_id)?.name || 'محصول', qty: i.qty, price: i.unit_price })),
+      subtotal, discount: disc, total: payable,
+      method: payMode === 'mixed' ? 'ترکیبی' : payMode === 'cash' ? 'نقدی' : payMode === 'card' ? 'کارت‌خوان' : 'نسیه',
+      person: manualName || people.find(p => p.id === (pid || ''))?.name || '',
+    }
     setCart({}); setNote(''); setDiscount(''); setPersonId(''); setPersonName(''); setPersonPhone(''); setAutoRegister(false)
     setManual({ cash: '', card: '', credit: '' }); setPayMode('cash')
     setMsg({ t: '✅ فروش ثبت شد', ok: true })
-    onSold?.()
+    setReceipt(r)
     load(limit)
   }
 
@@ -141,9 +209,31 @@ export default function CafeSales({ onSold }:{ onSold?: () => void }){
     if (error) { setMsg({ t: error.message, ok: false }); return }
     setCancelSale(null); setCancelReason('')
     setMsg({ t: '↩️ فروش لغو شد — موجودی برگشت خورد و صندوق/بدهی اصلاح شد (رکورد در تاریخچه می‌ماند)', ok: true })
-    onSold?.()
     load(limit)
   }
+
+  const saleReceipt = (s: CafeSale) => setReceipt({
+    at: s.created_at,
+    items: (s.cafe_sale_items || []).map(i => ({ name: i.product_name, qty: i.qty, price: i.unit_price })),
+    subtotal: s.subtotal ?? s.total, discount: Number(s.discount) || 0, total: s.total,
+    method: saleMethodLabel(s), person: salePersonLabel(s),
+  })
+
+  // فیلتر فروش‌های اخیر
+  const shownSales = sales.filter(s => {
+    if (fToday && new Date(s.created_at).toDateString() !== new Date().toDateString()) return false
+    if (fMethod !== 'all') {
+      const c = Number(s.cash_amount) || 0, d = Number(s.card_amount) || 0, cr = Number(s.credit_amount) || 0
+      const has = fMethod === 'cash' ? c > 0 : fMethod === 'card' ? d > 0 : cr > 0
+      if (!has && s.method !== fMethod) return false
+    }
+    if (fQ.trim()) {
+      const qq = fQ.trim()
+      const hay = `${salePersonLabel(s)} ${s.note || ''} ${s.profiles?.username || ''} ${(s.cafe_sale_items || []).map(i => i.product_name).join(' ')}`
+      if (!hay.includes(qq)) return false
+    }
+    return true
+  })
 
   if (loading && !products.length && !sales.length) return <Loading rows={4} />
 
@@ -234,9 +324,18 @@ export default function CafeSales({ onSold }:{ onSold?: () => void }){
 
           {/* تخفیف + یادداشت */}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 12 }}>
-            <Field label="تخفیف (تومان)"><input className="input" type="number" min={0} value={discount} onChange={e => setDiscount(e.target.value)} placeholder="۰" /></Field>
+            <Field label="تخفیف (تومان)">
+              <input className="input" type="number" min={0} value={discount} onChange={e => setDiscount(e.target.value)} placeholder="۰" />
+            </Field>
             <Field label="یادداشت"><input className="input" value={note} onChange={e => setNote(e.target.value)} placeholder="میز ۳…" /></Field>
           </div>
+          {subtotal > 0 && (
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 4 }}>
+              {[10, 20, 50].map(pct => (
+                <button key={pct} className="cafe-chip" style={{ minHeight: 30, padding: '4px 10px', fontSize: 11 }} onClick={() => setPercent(pct)}>{fa(pct)}٪</button>
+              ))}
+            </div>
+          )}
 
           {/* روش پرداخت */}
           <div style={{ fontSize: 11, color: 'var(--muted)', margin: '4px 0 7px' }}>روش پرداخت</div>
@@ -280,7 +379,7 @@ export default function CafeSales({ onSold }:{ onSold?: () => void }){
             </div>
           )}
 
-          {/* مشتری — برای همه روش‌های پرداخت: انتخاب از لیست یا نام دستی آزاد */}
+          {/* مشتری — برای همه روش‌های پرداخت */}
           <div style={{ marginTop: 10, display: 'grid', gap: 6 }}>
             <div style={{ fontSize: 11, color: 'var(--muted)' }}>👤 مشتری (اختیاری — نقدی، کارت‌خوان یا نسیه)</div>
             <select className="input" value={personId} onChange={e => setPersonId(e.target.value)} style={{ padding: '8px 12px', fontSize: 13 }}>
@@ -288,7 +387,12 @@ export default function CafeSales({ onSold }:{ onSold?: () => void }){
               {people.map(p => <option key={p.id} value={p.id}>{p.name}{p.kind === 'employee' ? ' (کارمند)' : ''}</option>)}
             </select>
             <input className="input" value={personName} onChange={e => setPersonName(e.target.value)} placeholder="یا نام دلخواه بنویسید… (مثلاً آقای رضایی)" style={{ padding: '8px 12px', fontSize: 13 }} />
-            {personName.trim() && !personId && (
+            {duplicatePerson && (
+              <div style={{ fontSize: 11.5, color: '#ffb84d', fontWeight: 700 }}>
+                ⚠️ مشتری «{duplicatePerson.name}» از قبل وجود دارد — بهتر است از لیست بالا انتخاب شود تا حساب‌ها قاطی نشوند.
+              </div>
+            )}
+            {manualName && !personId && (
               <>
                 <label style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 12, color: 'var(--muted)' }}>
                   <input type="checkbox" checked={autoRegister} onChange={e => setAutoRegister(e.target.checked)} />
@@ -323,11 +427,21 @@ export default function CafeSales({ onSold }:{ onSold?: () => void }){
 
       {/* ── فروش‌های اخیر ── */}
       <div>
-        <h3 style={{ fontWeight: 900, fontSize: 14, marginBottom: 8 }}>📋 فروش‌های اخیر</h3>
-        {sales.length === 0 ? <Empty text="فروشی ثبت نشده." /> : (
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 8 }}>
+          <h3 style={{ fontWeight: 900, fontSize: 14 }}>📋 فروش‌های اخیر</h3>
+          <input className="input" placeholder="جستجو: مشتری، محصول، ادمین…" value={fQ} onChange={e => setFQ(e.target.value)} style={{ maxWidth: 210, padding: '6px 12px', fontSize: 12, borderRadius: 999, marginInlineStart: 'auto' }} />
+        </div>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
+          <button className={'cafe-chip' + (fMethod === 'all' ? ' on' : '')} style={{ minHeight: 32, padding: '4px 12px', fontSize: 11.5 }} onClick={() => setFMethod('all')}>همه</button>
+          <button className={'cafe-chip' + (fMethod === 'cash' ? ' on' : '')} style={{ minHeight: 32, padding: '4px 12px', fontSize: 11.5 }} onClick={() => setFMethod('cash')}>نقدی</button>
+          <button className={'cafe-chip' + (fMethod === 'card' ? ' on' : '')} style={{ minHeight: 32, padding: '4px 12px', fontSize: 11.5 }} onClick={() => setFMethod('card')}>کارت‌خوان</button>
+          <button className={'cafe-chip' + (fMethod === 'credit' ? ' on' : '')} style={{ minHeight: 32, padding: '4px 12px', fontSize: 11.5 }} onClick={() => setFMethod('credit')}>نسیه</button>
+          <button className={'cafe-chip' + (fToday ? ' on' : '')} style={{ minHeight: 32, padding: '4px 12px', fontSize: 11.5 }} onClick={() => setFToday(v => !v)}>فقط امروز</button>
+        </div>
+        {sales.length === 0 ? <Empty text="فروشی ثبت نشده." /> : shownSales.length === 0 ? <Empty text="با این فیلترها فروشی نیست." /> : (
           <>
             <div style={{ display: 'grid', gap: 7 }}>
-              {sales.map(s => {
+              {shownSales.map(s => {
                 const cancelled = s.status === 'cancelled'
                 const pl = salePersonLabel(s)
                 return (
@@ -347,8 +461,10 @@ export default function CafeSales({ onSold }:{ onSold?: () => void }){
                         {faDT(s.created_at)} · ادمین: {s.profiles?.username || '—'}{s.note ? ` · ${s.note}` : ''}{cancelled && s.cancel_reason ? ` · دلیل لغو: ${s.cancel_reason}` : ''}
                       </div>
                     </div>
-                    <div style={{ display: 'flex', gap: 6 }}>
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                       <button className="btn btn-ghost btn-sm" onClick={() => setExpanded(expanded === s.id ? null : s.id)}>جزئیات</button>
+                      <button className="btn btn-ghost btn-sm" onClick={() => saleReceipt(s)}>رسید</button>
+                      {!cancelled && <button className="btn btn-primary btn-sm" onClick={() => setEditSale(s)}>ویرایش</button>}
                       {!cancelled && <button className="btn btn-ghost btn-sm" onClick={() => { setCancelSale(s); setCancelReason('') }} style={{ color: '#ff6b7a' }}>لغو</button>}
                     </div>
                     {expanded === s.id && (
@@ -360,7 +476,7 @@ export default function CafeSales({ onSold }:{ onSold?: () => void }){
                           </div>
                         ))}
                         <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6, fontSize: 11, color: 'var(--muted)', marginTop: 2 }}>
-                          <span>بهای تمام‌شده: {fa(s.cost_total)} ت</span>
+                          <span>جمع اقلام: {fa(s.subtotal ?? s.total)} ت{Number(s.discount) > 0 ? ` · تخفیف: ${fa(Number(s.discount) || 0)} ت` : ''} · بهای تمام‌شده: {fa(s.cost_total)} ت</span>
                         </div>
                       </div>
                     )}
@@ -396,6 +512,12 @@ export default function CafeSales({ onSold }:{ onSold?: () => void }){
           {cancelBusy ? '…' : 'بله، فروش لغو شود'}
         </button>
       </Modal>
+
+      {/* ویرایش فروش */}
+      <SaleEditModal sale={editSale} onClose={() => setEditSale(null)} onSaved={() => { setEditSale(null); setMsg({ t: '✅ فروش ویرایش شد', ok: true }); load(limit) }} />
+
+      {/* رسید */}
+      {receipt && <ReceiptView r={receipt} onClose={() => setReceipt(null)} />}
     </div>
   )
 }

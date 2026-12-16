@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabase'
+import { useAuth } from '../../contexts/AuthContext'
 import { fa, faDT, type CafeProduct, type CafeStockMove } from '../../lib/cafe'
 import { Modal, Field, Msg, Empty, Confirm, Loading } from './ui'
 
 const CATS = ['نوشیدنی', 'خوراکی', 'تنقلات', 'عمومی']
 
 export default function CafeInventory(){
+  const { isAdmin } = useAuth() as any
   const [products, setProducts] = useState<CafeProduct[]>([])
   const [msg, setMsg] = useState<{ t: string; ok?: boolean } | null>(null)
   const [busy, setBusy] = useState(false)
@@ -109,7 +111,8 @@ export default function CafeInventory(){
       {msg && <Msg text={msg.t} tone={msg.ok ? 'ok' : 'err'} />}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <input className="input" placeholder="جستجو…" value={q} onChange={e => setQ(e.target.value)} style={{ maxWidth: 200, padding: '7px 12px', fontSize: 12, borderRadius: 999 }} />
-        <button className="btn btn-primary btn-sm" onClick={openNew}>+ محصول جدید</button>
+        {isAdmin && <button className="btn btn-primary btn-sm" onClick={openNew}>+ محصول جدید</button>}
+        {!isAdmin && <span style={{ fontSize: 11.5, color: 'var(--muted)', alignSelf: 'center' }}>نمایش فقط‌خواندنی — افزودن/ویرایش محصول فقط توسط مدیر</span>}
       </div>
 
       {filtered.length === 0 ? <Empty text="محصولی نیست." /> : (
@@ -131,10 +134,14 @@ export default function CafeInventory(){
                   <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
                     <span className="badge" style={{ fontSize: 11, color: low ? '#ffb84d' : 'var(--accent)' }}>موجودی: {fa(p.stock)}</span>
                     <button className="btn btn-ghost btn-sm" onClick={() => showMoves(p.id)}>گردش</button>
-                    <button className="btn btn-ghost btn-sm" onClick={() => { setStockInId(p.id); setStockIn({ qty: '', buy_price: String(p.buy_price), note: '', pay_cash: true }) }}>📥 ورود کالا</button>
-                    <button className="btn btn-ghost btn-sm" onClick={() => { setAdjustId(p.id); setAdjust({ qty: String(p.stock), reason: '' }) }}>تعدیل موجودی</button>
-                    <button className="btn btn-ghost btn-sm" onClick={() => openEdit(p)}>ویرایش</button>
-                    <button className="btn btn-ghost btn-sm" onClick={() => setDelProduct(p)} style={{ color: '#ff6b7a' }}>غیرفعال‌سازی</button>
+                    {isAdmin && (
+                      <>
+                        <button className="btn btn-ghost btn-sm" onClick={() => { setStockInId(p.id); setStockIn({ qty: '', buy_price: String(p.buy_price), note: '', pay_cash: true }) }}>📥 ورود کالا</button>
+                        <button className="btn btn-ghost btn-sm" onClick={() => { setAdjustId(p.id); setAdjust({ qty: String(p.stock), reason: '' }) }}>تعدیل موجودی</button>
+                        <button className="btn btn-ghost btn-sm" onClick={() => openEdit(p)}>ویرایش</button>
+                        <button className="btn btn-ghost btn-sm" onClick={() => setDelProduct(p)} style={{ color: '#ff6b7a' }}>غیرفعال‌سازی</button>
+                      </>
+                    )}
                   </div>
                 </div>
                 {movesFor === p.id && (
@@ -159,10 +166,11 @@ export default function CafeInventory(){
       {/* فرم محصول */}
       <Modal open={openForm} onClose={() => setOpenForm(false)} title={editId ? 'ویرایش محصول' : 'محصول جدید'}>
         <Field label="نام محصول"><input className="input" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} /></Field>
-        <Field label="دسته‌بندی">
-          <select className="input" value={form.category} onChange={e => setForm({ ...form, category: e.target.value })}>
-            {CATS.map(c => <option key={c} value={c}>{c}</option>)}
-          </select>
+        <Field label="دسته‌بندی (از لیست انتخاب یا جدید بنویسید)">
+          <input className="input" list="cafe-cat-list" value={form.category} onChange={e => setForm({ ...form, category: e.target.value })} placeholder="مثلاً نوشیدنی" />
+          <datalist id="cafe-cat-list">
+            {Array.from(new Set([...CATS, ...products.map(p => p.category)])).map(c => <option key={c} value={c} />)}
+          </datalist>
         </Field>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(140px,1fr))', gap: 8 }}>
           <Field label="قیمت خرید (تومان)"><input className="input" type="number" min={0} value={form.buy_price} onChange={e => setForm({ ...form, buy_price: e.target.value })} /></Field>

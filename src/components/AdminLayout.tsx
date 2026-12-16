@@ -5,6 +5,7 @@ import AdminBell from './AdminBell'
 
 const NAV: { to:string; label:string; icon:string; end?:boolean }[] = [
   { to:'/admin', label:'داشبورد', icon:'📊', end:true },
+  { to:'/admin/builder', label:'صفحه‌ساز', icon:'🧩' },
   { to:'/admin/withdrawals', label:'برداشت‌ها', icon:'💸' },
   { to:'/admin/house', label:'سود خانه', icon:'🏦' },
   { to:'/admin/cafe', label:'حساب‌ها و بوفه', icon:'🍔' },
