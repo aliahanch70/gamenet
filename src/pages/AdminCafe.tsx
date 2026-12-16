@@ -6,6 +6,7 @@ import { fa } from '../lib/cafe'
 import CafeSales from '../components/cafe/CafeSales'
 import CafeInventory from '../components/cafe/CafeInventory'
 import CafeAccounts from '../components/cafe/CafeAccounts'
+import CafeDailyPurchases from '../components/cafe/CafeDailyPurchases'
 import CafeCashbox from '../components/cafe/CafeCashbox'
 import CafeReports from '../components/cafe/CafeReports'
 import CafeHistory from '../components/cafe/CafeHistory'
@@ -97,6 +98,7 @@ export default function AdminCafe(){
         <button className="cafe-action primary" onClick={() => goTo('pos')}>⚡ فروش سریع</button>
         <button className="cafe-action" onClick={() => goTo('stock')}>📦 انبار</button>
         <button className="cafe-action" onClick={() => goTo('accounts')}>👥 حساب‌ها</button>
+        <button className="cafe-action" onClick={() => goTo('daily')}>🧾 خریدهای روزانه</button>
         {isAdmin && <button className="cafe-action" onClick={() => goTo('cashbox')}>💵 صندوق</button>}
         {isAdmin && <button className="cafe-action" onClick={() => goTo('reports')}>📈 گزارش‌ها</button>}
         {isAdmin && <button className="cafe-action" onClick={() => goTo('history')}>🕓 تاریخچه</button>}
@@ -114,6 +116,9 @@ export default function AdminCafe(){
         </Section>
         <Section id="sec-accounts" title="حساب مشتریان و کارکنان" sub="بدهی، تسویه و گردش حساب هر شخص" icon="👥" open={!!open.accounts} onToggle={o => toggle('accounts', o)}>
           <CafeAccounts />
+        </Section>
+        <Section id="sec-daily" title="خریدهای روزانه مشتریان" sub="خرید هر مشتری در روز، وضعیت پرداخت، ویرایش اقلام و جمع روزانه" icon="🧾" open={!!open.daily} onToggle={o => toggle('daily', o)}>
+          <CafeDailyPurchases />
         </Section>
         {isAdmin && (
           <>

@@ -59,7 +59,7 @@ export default function CafeAccounts(){
       const [{ data: ppl }, { data: lg }, { data: ss }, { data: ps }] = await Promise.all([
         supabase.from('cafe_people').select('*').order('is_active', { ascending: false }).order('name'),
         supabase.from('cafe_ledger').select('*, profiles(username)').order('created_at', { ascending: false }).limit(500),
-        supabase.from('cafe_sales').select('*, profiles(username), cafe_people(name), cafe_sale_items(*)').order('created_at', { ascending: false }).limit(500),
+        supabase.from('cafe_sales').select('*, profiles!cafe_sales_created_by_fkey(username), cafe_people(name), cafe_sale_items(*)').order('created_at', { ascending: false }).limit(500),
         supabase.from('cafe_products').select('*').eq('is_active', true).order('name'),
       ])
       setPeople((ppl as CafePerson[]) || [])

@@ -97,6 +97,7 @@ export const LEDGER_LABEL: Record<string, string> = { debt: 'بدهی جدید',
 export const TABLE_LABEL: Record<string, string> = {
   cafe_products: 'محصولات', cafe_people: 'اشخاص', cafe_sales: 'فروش‌ها',
   cafe_cash_moves: 'صندوق', cafe_ledger: 'حساب اشخاص', cafe_stock_moves: 'انبار', cafe_day_close: 'بستن روز', cafe_day_open: 'افتتاح صندوق',
+  cafe_daily_status: 'وضعیت خرید روزانه',
 }
 export const ACTION_LABEL: Record<string, string> = { insert: 'ثبت', update: 'ویرایش', delete: 'حذف' }
 
