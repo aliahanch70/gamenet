@@ -1,4 +1,4 @@
-import { Component, type ReactNode } from 'react'
+import { Component, useEffect, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
 /** کارت آمار داشبورد */
@@ -12,17 +12,40 @@ export function Stat({ label, value, sub, color, bg, border }:{ label:string; va
   )
 }
 
-/** مودال مشترک — با Portal روی body رندر می‌شود تا داخل آکاردئون/کارت‌ها گیر نکند */
+/** مودال مشترک — با Portal روی body رندر می‌شود تا داخل کارت‌ها گیر نکند؛ روی موبایل شیت پایینی */
 export function Modal({ open, onClose, title, children, wide }:{ open:boolean; onClose:()=>void; title:string; children:ReactNode; wide?:boolean }){
+  const closeRef = useRef(onClose)
+  closeRef.current = onClose
+  // قفل اسکرول پس‌زمینه + بستن با Esc (روی موبایل هنگام باز بودن شیت پایینی)
+  useEffect(() => {
+    if (!open) return
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') closeRef.current() }
+    window.addEventListener('keydown', onKey)
+    return () => {
+      document.body.style.overflow = prev
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [open])
   if(!open) return null
   return createPortal(
-    <div style={{position:'fixed',inset:0,zIndex:200,display:'grid',placeItems:'center',padding:14,overflowY:'auto',background:'rgba(3,6,18,.62)',backdropFilter:'blur(4px)'}} onClick={onClose}>
-      <div className="card" style={{width:wide?680:430,maxWidth:'100%',maxHeight:'calc(100dvh - 28px)',padding:16,margin:'auto',display:'flex',flexDirection:'column',overflow:'hidden'}} onClick={e=>e.stopPropagation()}>
-        <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:12,flexShrink:0}}>
-          <h3 style={{fontWeight:900,fontSize:15}}>{title}</h3>
-          <button className="btn btn-ghost btn-sm" onClick={onClose}>✕</button>
+    <div
+      className="cafe-modal-overlay"
+      onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}
+    >
+      <div
+        className={'cafe-modal-card' + (wide ? ' wide' : '')}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        onClick={e => e.stopPropagation()}
+      >
+        <div className="cafe-modal-head">
+          <h3 className="cafe-modal-title">{title}</h3>
+          <button type="button" className="cafe-modal-close" onClick={onClose} aria-label="بستن">✕</button>
         </div>
-        <div style={{overflowY:'auto',minHeight:0,paddingInlineEnd:2}}>{children}</div>
+        <div className="cafe-modal-body">{children}</div>
       </div>
     </div>,
     document.body,
@@ -76,12 +99,29 @@ export function Confirm({ open, title, text, confirmLabel, danger, busy, onCance
 /** اسکلت بارگذاری */
 export function Loading({ rows=3 }:{ rows?:number }){
   return (
-    <div style={{display:'grid',gap:10,marginTop:14}} aria-busy="true">
+    <div style={{display:'grid',gap:10,marginTop:4}} aria-busy="true">
       {Array.from({length:rows}).map((_,i)=>(
         <div key={i} className="skeleton" style={{height:i===0?86:56}}/>
       ))}
     </div>
   )
+}
+
+/**
+ * با برگشتن به یک تب (که قبلاً باز شده)، داده‌های همان بخش تازه‌سازی می‌شود.
+ * رویداد: window.dispatchEvent(new CustomEvent('cafe:refresh', { detail: { topic } }))
+ */
+export function useCafeRefresh(topic: string, fn: () => void){
+  const ref = useRef(fn)
+  ref.current = fn
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const t = (e as CustomEvent<{ topic?: string }>).detail?.topic
+      if (!t || t === topic) ref.current()
+    }
+    window.addEventListener('cafe:refresh', handler)
+    return () => window.removeEventListener('cafe:refresh', handler)
+  }, [topic])
 }
 
 /** مرز خطا — کرش یک بخش به‌جای سفید شدن کل صفحه، پیام خطا نشان می‌دهد */

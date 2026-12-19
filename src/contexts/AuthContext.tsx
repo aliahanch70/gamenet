@@ -29,6 +29,14 @@ export const AuthProvider: React.FC<{children:React.ReactNode}> = ({children})=>
   const load = async(silent=false): Promise<void>=>{
     if(pendingRef.current) return pendingRef.current
     const p = (async()=>{
+      // فقط در dev: شبیه‌سازی ادمین برای تست ریسپانسیو بدون لاگین (?mockAuth=admin)
+      if(import.meta.env.DEV && typeof window!=='undefined' && new URLSearchParams(window.location.search).get('mockAuth')==='admin'){
+        setUserId('mock-admin'); setEmail('mock@local.test')
+        setProfile({ id:'mock-admin', username:'ادمین تست', display_name:'ادمین تست', email:'mock@local.test', phone:null, is_admin:true, can_cafe:true, balance:0, created_at:new Date().toISOString() })
+        setIsAdmin(true); setCanCafe(true)
+        if(!silent) setLoading(false)
+        return
+      }
       if(!silent) setLoading(true)
       const { data:{ session } } = await supabase.auth.getSession()
       const uid = session?.user?.id ?? null

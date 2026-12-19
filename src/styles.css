@@ -2317,96 +2317,189 @@ body.has-reels .modern-nav, body.has-reels .mobile-bottom-nav{ display:none !imp
 }
 
 /* =========================================================
-   CAFÉ / BUFFET — redesign (POS terminal)
-   توکن‌های تم فعلی (--surface/--accent/...) — سازگار با همه تم‌ها
+   CAFÉ / BUFFET — v2 workspace (mobile-first POS & management)
+   توکن‌های تم فعلی (--surface/--accent/--bg/...) — سازگار با همه تم‌ها
    ========================================================= */
 @keyframes cafeUp{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:none}}
+@keyframes cafeAppear{from{opacity:0}to{opacity:1}}
 @keyframes cafePop{0%{transform:scale(.6)}60%{transform:scale(1.18)}100%{transform:scale(1)}}
-.cafe-fade{animation:cafeUp .38s cubic-bezier(.22,.61,.36,1) both}
+@keyframes cafeSheetIn{from{transform:translateY(100%)}to{transform:none}}
+@keyframes cafeFadeIn{from{opacity:0}to{opacity:1}}
+/* ورود پنل‌ها فقط با opacity و بدون fill-mode: عناصر position:fixed داخل پنل
+   (سبد خرید/نوار شناور/بک‌دراپ) نباید نسبت به پنل صفحه‌بندی شوند و همچنین
+   انیمیشنِ fill:both باعث می‌شود پنل stacking context بسازد و شیت سبد
+   زیر نوار تب‌های چسبان برود */
+.cafe-fade{animation:cafeAppear .3s ease}
 .cafe-pop{animation:cafePop .28s ease both}
+.cafe-shell :focus-visible,.cafe-modal-card :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 
+/* ---------- دکمه‌های مشترک داخل بوفه / مودال‌ها ---------- */
+.cafe-shell .btn,.cafe-modal-card .btn{min-height:40px;font-family:var(--site-font)}
+.btn.btn-sm{min-height:34px;padding:6px 12px;font-size:12px;font-weight:700}
+.cafe-shell .btn-primary,.cafe-modal-card .btn-primary{background:var(--accent);border-color:transparent;color:#052e16;font-weight:800}
+.cafe-shell .btn-primary:hover,.cafe-modal-card .btn-primary:hover{filter:brightness(1.07)}
+.cafe-shell .btn-ghost,.cafe-modal-card .btn-ghost{background:transparent}
+.cafe-shell .btn:active,.cafe-modal-card .btn:active{transform:scale(.97)}
+
+/* ---------- پوسته اصلی + هدر فشرده ---------- */
+.cafe-shell{display:grid;gap:12px;grid-template-columns:minmax(0,1fr);padding-bottom:20px}
+.cafe-shell>*{min-width:0}
+/* جلوگیری از بیرون‌زدن محتوا: min-content در grid/flex نباید ستون را باز کند */
+.cafe-panels,.cafe-panel,.cafe-panels>.cafe-panel,
+.cafe-sales,.cafe-recent,.inv-wrap,.acc-wrap,.cash-wrap,.rep-wrap,.hist-wrap,.cafe-daily,
+.inv-list,.acc-list,.cd-list,.cash-moves,.rep-cards,.inv-stats,.acc-summary{grid-template-columns:minmax(0,1fr)}
+.cafe-shell>*,.cafe-panel>*,.cafe-sales>*,.inv-wrap>*,.acc-wrap>*,.cash-wrap>*,.rep-wrap>*,.hist-wrap>*,.cafe-daily>*,.inv-list>*,.acc-list>*,.cd-list>*{min-width:0}
+.cafe-recent>*,.cash-moves>*,.rep-cards>*,.hist-toolbar>*,.cd-head>*,.cd-body>*,.acc-card>*,.inv-card>*,.cash-move>*{min-width:0}
 .cafe-hero{
-  position:relative;overflow:hidden;
-  border-radius:20px;padding:20px 18px;
+  position:relative;overflow:hidden;border-radius:20px;padding:13px 16px;
   background:
-    radial-gradient(circle at 88% -20%, color-mix(in srgb,var(--accent) 32%, transparent), transparent 55%),
+    radial-gradient(circle at 90% -30%, color-mix(in srgb,var(--accent) 30%, transparent), transparent 55%),
     linear-gradient(135deg, var(--surface), var(--surface2));
-  border:1px solid color-mix(in srgb,var(--accent) 26%, transparent);
-  display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;
+  border:1px solid color-mix(in srgb,var(--accent) 24%, transparent);
+  display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;
 }
-.cafe-hero-title{font-size:clamp(20px,3.4vw,27px);font-weight:950;letter-spacing:-.02em}
-.cafe-hero-sub{font-size:12px;color:var(--muted);margin-top:4px;line-height:1.8}
+.cafe-hero-main{display:flex;align-items:center;gap:11px;min-width:0;flex:1}
+.cafe-hero-logo{
+  width:44px;height:44px;flex-shrink:0;border-radius:14px;display:grid;place-items:center;font-size:23px;
+  background:color-mix(in srgb,var(--accent) 16%, transparent);
+  border:1px solid color-mix(in srgb,var(--accent) 28%, transparent);
+}
+.cafe-hero-title{font-size:clamp(17px,2.8vw,22px);font-weight:950;letter-spacing:-.02em;line-height:1.45}
+.cafe-hero-sub{font-size:11px;color:var(--muted);margin-top:2px;line-height:1.8}
+.cafe-hero-side{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.cafe-alert{
+  display:inline-flex;align-items:center;gap:5px;min-height:36px;padding:5px 11px;border-radius:999px;
+  border:1px solid var(--line);background:var(--surface);color:var(--text);
+  font-family:var(--site-font);font-size:11.5px;font-weight:800;cursor:pointer;transition:all .15s;white-space:nowrap;
+}
+.cafe-alert.warn{color:#ffb84d;border-color:rgba(245,166,35,.4);background:rgba(245,166,35,.09)}
+.cafe-alert.danger{color:#ff8a95;border-color:rgba(255,60,90,.4);background:rgba(255,60,90,.10)}
+.cafe-alert:active{transform:scale(.97)}
+.cafe-icon-btn{
+  width:38px;height:38px;flex-shrink:0;border-radius:12px;display:grid;place-items:center;cursor:pointer;
+  border:1px solid var(--line);background:var(--surface);color:var(--text);font-size:16px;font-weight:900;transition:all .15s;
+}
+.cafe-icon-btn:hover{border-color:color-mix(in srgb,var(--accent) 45%, transparent);color:var(--accent)}
+.cafe-icon-btn:active{transform:scale(.94)}
 
-.cafe-actions{display:flex;gap:8px;flex-wrap:wrap}
-.cafe-action{
-  display:inline-flex;align-items:center;gap:7px;min-height:42px;padding:8px 16px;
-  border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--text);
-  font-family:var(--site-font);font-size:13px;font-weight:800;cursor:pointer;transition:all .15s;
+/* ---------- ناوبری تب‌ها (چسبان + اسکرول افقی موبایل) ---------- */
+.cafe-tabs-wrap{
+  position:sticky;top:var(--nav-h);z-index:20;
+  margin:0;padding:8px 0;
+  background:color-mix(in srgb,var(--bg) 88%, transparent);
+  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  border-bottom:1px solid var(--line);
 }
-.cafe-action:hover{border-color:color-mix(in srgb,var(--accent) 45%, transparent);transform:translateY(-1px)}
-.cafe-action.primary{background:var(--accent);border-color:transparent;color:#052e16}
-.cafe-action:active{transform:scale(.97)}
+.cafe-tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.cafe-tabs::-webkit-scrollbar{display:none}
+.cafe-tab{
+  display:inline-flex;align-items:center;gap:6px;flex-shrink:0;min-height:42px;padding:6px 14px;
+  border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--muted);
+  font-family:var(--site-font);font-size:12.5px;font-weight:800;cursor:pointer;white-space:nowrap;transition:all .16s;
+}
+.cafe-tab:hover{border-color:color-mix(in srgb,var(--accent) 40%, transparent);color:var(--text)}
+.cafe-tab.active{
+  background:var(--accent);border-color:transparent;color:#052e16;font-weight:900;
+  box-shadow:0 5px 16px color-mix(in srgb,var(--accent) 30%, transparent);
+}
+.cafe-tab-ic{font-size:15px;line-height:1}
+.cafe-tab-badge{
+  display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 5px;border-radius:999px;
+  font-size:10px;font-weight:950;line-height:1;
+}
+.cafe-tab-badge.warn{background:#f5a623;color:#1b1200}
+.cafe-tab-badge.danger{background:#ff5a6a;color:#2a0004}
+.cafe-tab.active .cafe-tab-badge{box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 100%, transparent)}
+.cafe-panels{min-width:0}
+.cafe-panel{min-width:0;animation:cafeAppear .24s ease}
+.cafe-panel[hidden]{display:none}
 
-/* POS layout */
-.cafe-pos{display:flex;gap:14px;align-items:flex-start;min-width:0}
-.cafe-catalog{flex:1;min-width:0}
-.cafe-cart{flex:0 1 360px;min-width:0;background:var(--surface2);position:sticky;top:calc(var(--nav-h) + 12px);scroll-margin-top:calc(var(--nav-h) + 12px)}
-@media (max-width:1024px){
-  .cafe-pos{flex-direction:column}
-  .cafe-cart{flex:none;width:100%;max-width:none;position:static}
+/* ---------- جستجو / چیپ‌ها (مشترک) ---------- */
+.cafe-searchbar{display:flex;align-items:center;gap:9px;padding:6px 12px;border-radius:15px;min-height:46px}
+.cafe-searchbar>span{flex-shrink:0;line-height:1}
+.cafe-searchbar input{
+  flex:1;min-width:0;border:0;background:transparent;color:var(--text);
+  font-family:var(--site-font);font-size:14px;outline:none;min-height:36px;
 }
-.cafe-searchbar{display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:16px}
-.cafe-searchbar input{flex:1;min-width:0;border:0;background:transparent;color:var(--text);font-family:var(--site-font);font-size:15px;outline:none;min-height:40px}
+.cafe-searchbar:focus-within{border-color:color-mix(in srgb,var(--accent) 55%, transparent)}
 .cafe-chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
 .cafe-chip{
-  min-height:36px;padding:6px 15px;border-radius:999px;cursor:pointer;
-  border:1px solid var(--line);background:var(--surface);color:var(--muted);
-  font-family:var(--site-font);font-size:12.5px;font-weight:800;transition:all .15s;
+  display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:36px;padding:5px 14px;
+  border-radius:999px;cursor:pointer;border:1px solid var(--line);background:var(--surface);color:var(--muted);
+  font-family:var(--site-font);font-size:12.5px;font-weight:800;white-space:nowrap;transition:all .15s;
 }
+.cafe-chip:hover{color:var(--text);border-color:color-mix(in srgb,var(--accent) 40%, transparent)}
 .cafe-chip.on{background:var(--accent);border-color:transparent;color:#052e16}
 .cafe-chip:active{transform:scale(.96)}
+.cafe-chip-sm{min-height:32px;padding:4px 11px;font-size:11.5px}
+.cafe-chip:disabled{opacity:.5;cursor:not-allowed}
 
+/* ---------- POS / فروش سریع ---------- */
+.cafe-sales{display:grid;gap:14px;min-width:0}
+.cafe-pos{display:flex;gap:14px;align-items:flex-start;min-width:0}
+.cafe-catalog{flex:1;min-width:0}
 .cafe-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:9px;margin-top:10px}
 .cafe-prod{
-  position:relative;text-align:right;cursor:pointer;min-height:92px;
-  padding:12px;border-radius:16px;border:1px solid var(--line);background:var(--surface);
+  position:relative;text-align:right;cursor:pointer;min-height:96px;padding:11px 12px;
+  border-radius:16px;border:1px solid var(--line);background:var(--surface);
   font-family:var(--site-font);color:var(--text);
   display:flex;flex-direction:column;justify-content:space-between;gap:8px;
-  transition:transform .12s ease,border-color .12s ease,background .12s ease;
+  transition:transform .12s ease,border-color .12s ease,box-shadow .12s ease;
 }
-.cafe-prod:hover{border-color:color-mix(in srgb,var(--accent) 45%, transparent);transform:translateY(-2px)}
+.cafe-prod:hover{border-color:color-mix(in srgb,var(--accent) 45%, transparent);transform:translateY(-2px);box-shadow:0 6px 16px rgba(0,0,0,.16)}
 .cafe-prod:active{transform:scale(.97)}
 .cafe-prod.out{opacity:.45}
 .cafe-prod .nm{font-weight:900;font-size:13.5px;line-height:1.5}
 .cafe-prod .ct{font-size:10.5px;color:var(--muted)}
-.cafe-prod .row{display:flex;justify-content:space-between;align-items:center}
-.cafe-prod .pr{font-weight:950;font-size:14px;color:var(--accent)}
-.cafe-prod .st{font-size:10.5px;font-weight:800;padding:2px 8px;border-radius:999px;background:var(--surface2);border:1px solid var(--line)}
+.cafe-prod .row{display:flex;justify-content:space-between;align-items:center;gap:4px}
+.cafe-prod .pr{font-weight:950;font-size:13.5px;color:var(--accent);white-space:nowrap}
+.cafe-prod .st{font-size:10px;font-weight:800;padding:2px 7px;border-radius:999px;background:var(--surface2);border:1px solid var(--line);white-space:nowrap}
 .cafe-prod .st.low{color:#ffb84d;border-color:rgba(245,166,35,.35)}
 .cafe-prod .st.zero{color:#ff6b7a;border-color:rgba(255,60,90,.35)}
 .cafe-prod-qty{
   position:absolute;top:-7px;inset-inline-end:-5px;min-width:26px;height:26px;padding:0 7px;
-  border-radius:999px;background:var(--accent);color:#052e16;
-  display:grid;place-items:center;font-size:12px;font-weight:950;
-  box-shadow:0 4px 12px rgba(0,0,0,.3);
+  border-radius:999px;background:var(--accent);color:#052e16;display:grid;place-items:center;
+  font-size:12px;font-weight:950;box-shadow:0 4px 12px rgba(0,0,0,.3);
 }
 
-.cafe-cart-head{display:flex;align-items:center;gap:8px;margin-bottom:10px}
-.cafe-line{display:flex;align-items:center;gap:6px;background:var(--surface2);border:1px solid var(--line);border-radius:13px;padding:8px 10px;min-width:0}
-.cafe-line .nm{flex:1;min-width:0}
+/* سبد خرید: دسکتاپ ستون چسبان — موبایل شیت پایینی */
+.cafe-cart-backdrop{display:none}
+.cafe-cart{
+  flex:0 1 360px;min-width:0;position:sticky;top:calc(var(--nav-h) + 70px);
+  max-height:calc(100dvh - var(--nav-h) - 86px);
+  background:var(--surface2);padding:14px;display:flex;flex-direction:column;overflow:hidden;
+}
+.cafe-cart-head{display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-shrink:0;min-height:32px}
+.cafe-cart-head h3{font-weight:950;font-size:15px;flex:1;min-width:0}
+.cafe-cart-close{
+  display:none;width:38px;height:38px;flex-shrink:0;border-radius:12px;place-items:center;cursor:pointer;
+  border:1px solid var(--line);background:var(--surface);color:var(--text);font-size:15px;font-weight:900;
+}
+.cafe-cart-scroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:2px 2px 8px;-webkit-overflow-scrolling:touch}
+.cafe-cart-foot{flex-shrink:0;padding-top:2px;border-top:1px solid var(--line)}
+.cafe-line{
+  display:grid;grid-template-columns:minmax(0,1fr) 30px 24px 30px 66px 58px;
+  align-items:center;gap:5px;background:var(--surface);border:1px solid var(--line);
+  border-radius:13px;padding:7px 9px;min-width:0;
+}
+.cafe-line .nm{min-width:0;overflow:hidden}
 .cafe-line .nm>div:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.cafe-line .tot{min-width:52px;max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cafe-line .qty-val{font-weight:900;font-size:12.5px;text-align:center;min-width:0}
+.cafe-line .qty-price{padding:5px 4px;font-size:12px;min-height:30px;border-radius:9px;text-align:center;min-width:0;width:100%}
+.cafe-line .tot{font-weight:900;font-size:12px;text-align:left;color:var(--accent);white-space:nowrap;direction:ltr;min-width:0}
 .cafe-step{
   width:32px;height:32px;border-radius:10px;flex-shrink:0;
-  border:1px solid var(--line);background:var(--surface);color:var(--text);
+  border:1px solid var(--line);background:var(--surface2);color:var(--text);
   font-size:17px;font-weight:900;cursor:pointer;display:grid;place-items:center;transition:all .12s;
 }
-.cafe-step:active{transform:scale(.9);background:var(--accent);color:#052e16;border-color:transparent}
+.cafe-step:hover:not(:disabled){border-color:color-mix(in srgb,var(--accent) 50%, transparent)}
+.cafe-step:active:not(:disabled){transform:scale(.9);background:var(--accent);color:#052e16;border-color:transparent}
+.cafe-step:disabled{opacity:.4;cursor:not-allowed}
 .cafe-seg{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 .cafe-seg button{
-  min-height:46px;padding:6px 2px;border-radius:13px;cursor:pointer;
-  border:1px solid var(--line);background:var(--surface2);color:var(--muted);
-  font-family:var(--site-font);font-size:12.5px;font-weight:900;line-height:1.35;white-space:pre-line;transition:all .14s;
+  min-height:48px;padding:6px 2px;border-radius:13px;cursor:pointer;
+  border:1px solid var(--line);background:var(--surface);color:var(--muted);
+  font-family:var(--site-font);font-size:12px;font-weight:900;line-height:1.4;white-space:pre-line;transition:all .14s;
 }
 .cafe-seg button.on{background:var(--accent);border-color:transparent;color:#052e16;box-shadow:0 4px 14px color-mix(in srgb,var(--accent) 35%, transparent)}
 .cafe-seg button:active{transform:scale(.96)}
@@ -2414,117 +2507,177 @@ body.has-reels .modern-nav, body.has-reels .mobile-bottom-nav{ display:none !imp
 .cafe-pay-field.active{border-color:var(--accent) !important;box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 30%, transparent)}
 .cafe-keypad{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
 .cafe-key{
-  min-height:48px;border-radius:12px;cursor:pointer;
-  border:1px solid var(--line);background:var(--surface2);color:var(--text);
+  min-height:46px;border-radius:12px;cursor:pointer;
+  border:1px solid var(--line);background:var(--surface);color:var(--text);
   font-family:var(--site-font);font-size:17px;font-weight:900;transition:all .1s;
 }
 .cafe-key:active{background:var(--accent);color:#052e16;border-color:transparent;transform:scale(.95)}
-.cafe-total{display:flex;justify-content:space-between;align-items:baseline;gap:10px;border-top:1px dashed var(--line);padding-top:12px;margin-top:12px}
-.cafe-total .v{font-size:clamp(22px,4vw,28px);font-weight:950;color:var(--accent)}
-.cafe-submit{
-  width:100%;min-height:56px;border-radius:16px;margin-top:10px;
-  font-size:16px;font-weight:950;
-}
+.cafe-total{display:flex;justify-content:space-between;align-items:baseline;gap:10px;border-top:1px dashed var(--line);padding-top:10px;margin-top:8px}
+.cafe-total .v{font-size:clamp(21px,4vw,27px);font-weight:950;color:var(--accent);white-space:nowrap;direction:ltr}
+.cafe-submit{width:100%;min-height:54px;border-radius:15px;margin-top:8px;font-size:16px;font-weight:950}
+.cafe-cart .cafe-seg{margin-bottom:2px}
+
+/* فروش‌های اخیر */
+.cafe-recent{display:grid;gap:8px;min-width:0}
+.cafe-recent-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.cafe-recent-head h3{font-weight:900;font-size:14px;margin-inline-end:auto}
+.cafe-recent-search{max-width:280px;min-height:38px;padding:6px 12px;font-size:12.5px;border-radius:999px}
+.cafe-recent-filters{display:flex;gap:6px;flex-wrap:wrap}
 .cafe-sale-row{
   display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;
-  background:var(--surface);border:1px solid var(--line);border-radius:13px;padding:10px 13px;
+  background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 12px;
   transition:border-color .15s;
 }
 .cafe-sale-row:hover{border-color:color-mix(in srgb,var(--accent) 35%, transparent)}
+.cafe-sale-row.cancelled{opacity:.62}
+.cafe-sale-main{flex:1 1 220px;min-width:0;cursor:pointer;display:flex;flex-direction:column;gap:2px}
+.cafe-sale-person{font-size:15px;font-weight:950;line-height:1.6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cafe-sale-noperson{font-size:12px;font-weight:800;color:var(--muted)}
+.cafe-sale-amount{font-size:12.5px;display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.cafe-sale-meta{font-size:10.5px;color:var(--muted);line-height:1.8;word-break:break-word}
+.cafe-sale-actions{display:flex;gap:6px;flex-wrap:wrap}
+.cafe-sale-actions .btn{min-height:34px;padding:5px 11px;font-size:11.5px;border-radius:10px}
+.cafe-sale-detail{flex-basis:100%;border-top:1px solid var(--line);padding-top:8px;display:grid;gap:5px}
+.cafe-sale-detail-row{display:flex;justify-content:space-between;gap:8px;font-size:11.5px}
 
-/* Accordion (بخش‌های مدیریت) */
-.cafe-acc{scroll-margin-top:calc(var(--nav-h) + 12px);padding:0}
-.cafe-acc>summary{cursor:pointer;padding:13px 15px;display:flex;align-items:center;gap:11px;list-style:none}
-.cafe-acc>summary::-webkit-details-marker{display:none}
-.cafe-acc .ic{width:38px;height:38px;border-radius:11px;flex-shrink:0;display:grid;place-items:center;font-size:17px;
-  background:color-mix(in srgb,var(--accent) 12%, transparent);border:1px solid color-mix(in srgb,var(--accent) 22%, transparent)}
-.cafe-acc .chev{margin-inline-start:auto;color:var(--muted);transition:transform .22s ease;font-size:14px}
-.cafe-acc[open] .chev{transform:rotate(180deg)}
-.cafe-acc .body{border-top:1px solid var(--line);padding:4px 14px 14px}
-:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-
-/* ── تاریخچه یکپارچه ── */
-.hist-row{display:flex;gap:11px;align-items:flex-start;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:11px 13px;transition:border-color .15s}
-.hist-row:hover{border-color:color-mix(in srgb,var(--accent) 32%, transparent)}
-.hist-ic{width:38px;height:38px;flex-shrink:0;border-radius:11px;display:grid;place-items:center;font-size:17px;background:var(--surface2);border:1px solid var(--line)}
-.hist-ic.sale{background:color-mix(in srgb,var(--accent) 13%, transparent);border-color:color-mix(in srgb,var(--accent) 25%, transparent)}
-.hist-ic.person{background:rgba(59,130,246,.10);border-color:rgba(59,130,246,.25)}
-.hist-ic.audit{background:rgba(245,166,35,.09);border-color:rgba(245,166,35,.22)}
-.hist-pill{display:inline-flex;align-items:center;padding:2px 9px;border-radius:999px;font-size:10.5px;font-weight:800;border:1px solid var(--line);background:var(--surface2);color:var(--muted)}
-.hist-meta{font-size:10.5px;color:var(--muted);margin-top:3px;line-height:1.8}
-.hist-filter{display:inline-flex;align-items:center;gap:6px;min-height:38px;padding:6px 14px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--muted);font-family:var(--site-font);font-size:12.5px;font-weight:800;cursor:pointer;transition:all .15s}
-.hist-filter.on{background:var(--accent);border-color:transparent;color:#052e16}
-.hist-filter:active{transform:scale(.96)}
-
-/* ── چاپ رسید ── */
-@media print{
-  body *{visibility:hidden !important}
-  .receipt-print, .receipt-print *{visibility:visible !important}
-  .receipt-print{position:absolute !important;top:0;right:0;left:0;width:100%;max-width:none;background:#fff !important;color:#000 !important;border-radius:0 !important;padding:24px !important}
-}
-
-/* ── موبایل: نوار ثابت سبد + اهداف لمسی بزرگ‌تر ── */
+/* نوار ثابت سبد در موبایل/تبلت */
 .cafe-mobilebar{display:none}
-@media (max-width:1024px){
-  .cafe-mobilebar{
-    display:flex;position:fixed;left:10px;right:10px;bottom:10px;z-index:45;
-    align-items:center;justify-content:space-between;gap:10px;
-    background:var(--surface);border:1px solid color-mix(in srgb,var(--accent) 45%, transparent);
-    border-radius:16px;padding:10px 14px;box-shadow:0 12px 34px rgba(0,0,0,.38);
-    font-size:13px;
-  }
-  .cafe-mobilebar button{
-    min-height:44px;padding:8px 18px;border-radius:999px;border:0;cursor:pointer;
-    background:var(--accent);color:#052e16;font-family:var(--site-font);font-size:13px;font-weight:900;flex-shrink:0;
-  }
-}
-@media (max-width:860px){
-  .cafe-mobilebar{bottom:calc(70px + env(safe-area-inset-bottom))}
-}
-@media (max-width:640px){
-  .cafe-step{width:40px;height:40px;font-size:19px}
-  .cafe-actions{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}
-  .cafe-actions::-webkit-scrollbar{display:none}
-  .cafe-action{flex-shrink:0}
-  .cafe-seg button{min-height:52px}
-  .cafe-chip{min-height:40px}
-  .cafe-acc>summary{padding:12px}
-  .cafe-acc .body{padding:2px 10px 12px}
-}
 
+/* ---------- مودال مشترک (Portal) ---------- */
+.cafe-modal-overlay{
+  position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;padding:16px;
+  background:rgba(2,6,23,.62);backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);
+  animation:cafeFadeIn .18s ease both;
+}
+.cafe-modal-card{
+  width:min(520px,100%);max-height:calc(100dvh - 32px);min-width:0;
+  display:flex;flex-direction:column;overflow:hidden;
+  background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:20px;
+  box-shadow:0 24px 70px rgba(0,0,0,.45);
+  animation:cafeUp .22s cubic-bezier(.22,.61,.36,1) both;
+}
+.cafe-modal-card.wide{width:min(760px,100%)}
+.cafe-modal-head{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:13px 16px;border-bottom:1px solid var(--line);flex-shrink:0;
+  background:linear-gradient(180deg,var(--surface),var(--surface2));
+}
+.cafe-modal-title{font-size:15px;font-weight:950;min-width:0;line-height:1.6}
+.cafe-modal-close{
+  width:36px;height:36px;flex-shrink:0;border-radius:11px;display:grid;place-items:center;cursor:pointer;
+  border:1px solid var(--line);background:var(--surface);color:var(--muted);font-size:14px;font-weight:900;transition:all .15s;
+}
+.cafe-modal-close:hover{color:#ff6b7a;border-color:rgba(255,60,90,.4)}
+.cafe-modal-close:active{transform:scale(.93)}
+.cafe-modal-body{padding:14px 16px calc(16px + env(safe-area-inset-bottom));overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.cafe-modal-body .btn-primary{min-height:46px}
 
-/* ── خریدهای روزانه مشتریان ── */
-.cafe-daily{display:grid;gap:12px;margin-top:10px}
+/* ---------- انبار و موجودی ---------- */
+.inv-wrap{display:grid;gap:12px}
+.inv-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
+.inv-stat{display:flex;align-items:center;gap:9px;padding:11px 12px;min-width:0;border-radius:15px}
+.inv-stat-ic{width:38px;height:38px;flex-shrink:0;border-radius:12px;display:grid;place-items:center;font-size:18px;background:color-mix(in srgb,var(--accent) 12%, transparent);border:1px solid color-mix(in srgb,var(--accent) 24%, transparent)}
+.inv-stat>div{min-width:0;display:flex;flex-direction:column;gap:1px}
+.inv-stat span:not(.inv-stat-ic){font-size:10.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.inv-stat b{font-size:clamp(14px,2.4vw,18px);font-weight:950;line-height:1.5;white-space:nowrap}
+.inv-stat.warn{border-color:rgba(245,166,35,.4)}
+.inv-stat.warn b{color:#ffb84d}
+.inv-toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.inv-search{flex:1 1 220px;min-width:0;padding:6px 12px}
+.inv-add-btn{min-height:44px;padding-inline:16px;white-space:nowrap;flex-shrink:0}
+.inv-chips{margin-top:0}
+.inv-list{display:grid;gap:9px}
+.inv-card{padding:11px 12px;display:grid;gap:9px;border-radius:16px;min-width:0}
+.inv-card.low{border-color:rgba(255,184,77,.35)}
+.inv-main{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0}
+.inv-info{min-width:0;flex:1}
+.inv-name{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-weight:950;font-size:14px;line-height:1.6}
+.inv-meta{font-size:11px;color:var(--muted);margin-top:2px;line-height:1.9}
+.inv-stock{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-width:64px;flex-shrink:0;padding:5px 9px;border-radius:12px;background:var(--surface2);border:1px solid var(--line)}
+.inv-stock span{font-size:10px;color:var(--muted)}
+.inv-stock b{font-size:18px;font-weight:950;line-height:1.4}
+.inv-stock b.low{color:#ffb84d}
+.inv-stock b.zero{color:#ff6b7a}
+.inv-actions{display:flex;gap:6px;flex-wrap:wrap}
+.inv-actions .btn{min-height:36px;padding:5px 11px;font-size:11.5px;border-radius:11px}
+.inv-moves{display:grid;gap:6px;border-top:1px dashed var(--line);padding-top:8px}
+.inv-move{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:11.5px;background:var(--surface2);border-radius:10px;padding:6px 9px}
+
+/* ---------- حساب‌ها / اشخاص ---------- */
+.acc-wrap{display:grid;gap:12px}
+.acc-summary{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
+.acc-summary-card{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:11px 12px;border-radius:15px;min-width:0}
+.acc-summary-card span{font-size:11px;color:var(--muted);white-space:nowrap}
+.acc-summary-card b{font-size:clamp(15px,2.6vw,19px);font-weight:950;white-space:nowrap;line-height:1.5}
+.acc-summary-card.danger{border-color:rgba(255,60,90,.32)}
+.acc-summary-card.danger b{color:#ff6b7a}
+.acc-toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.acc-search{flex:1 1 220px;min-width:0;padding:6px 12px}
+.acc-new{min-height:44px;padding-inline:16px;white-space:nowrap;flex-shrink:0}
+.acc-filters{margin-top:0}
+.acc-list{display:grid;gap:8px}
+.acc-card{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 12px;border-radius:16px;min-width:0}
+.acc-person{
+  display:flex;align-items:center;gap:10px;min-width:0;flex:1 1 200px;
+  background:transparent;border:0;padding:0;color:inherit;font-family:var(--site-font);text-align:right;cursor:pointer;
+}
+.acc-avatar{
+  width:42px;height:42px;flex-shrink:0;border-radius:13px;display:grid;place-items:center;
+  font-weight:950;font-size:14px;background:color-mix(in srgb,var(--accent) 14%, transparent);
+  border:1px solid color-mix(in srgb,var(--accent) 25%, transparent);color:var(--accent);
+}
+.acc-info{min-width:0;display:flex;flex-direction:column;gap:2px}
+.acc-name{font-weight:950;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.acc-meta{display:flex;align-items:center;gap:5px;flex-wrap:wrap;font-size:11px;color:var(--muted)}
+.acc-side{display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex-shrink:0}
+.acc-balance{font-size:11.5px;font-weight:800;padding:5px 11px;border-radius:999px;border:1px solid var(--line);background:var(--surface2);white-space:nowrap}
+.acc-balance.debt{color:#ff6b7a;border-color:rgba(255,60,90,.35);background:rgba(255,60,90,.08)}
+.acc-balance.credit{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 35%, transparent);background:color-mix(in srgb,var(--accent) 10%, transparent)}
+.acc-actions{display:flex;gap:6px;flex-wrap:wrap}
+.acc-actions .btn{min-height:36px;padding:5px 12px;font-size:11.5px;border-radius:11px}
+
+/* ---------- خریدهای روزانه مشتریان ---------- */
+.cafe-daily{display:grid;gap:11px}
 .cd-toolbar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px}
 .cd-date-nav{display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap}
-.cd-date-box{display:flex;flex-direction:column;gap:4px;min-width:0}
+.cd-date-box{display:flex;flex-direction:column;gap:3px;min-width:0}
 .cd-date-label{font-size:13px;font-weight:900}
-.cd-date-input{padding:5px 9px;font-size:11.5px;border-radius:10px;width:142px;min-height:32px}
+.cd-date-input{padding:5px 9px;font-size:11.5px;border-radius:10px;width:142px;min-height:34px}
+.cd-date-nav .cafe-step{width:38px;height:38px}
 .cd-date-nav .cafe-step:disabled{opacity:.4;cursor:not-allowed}
 .cd-toolbar-side{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-.cd-toolbar-side .cafe-chip{min-height:34px;padding:4px 12px;font-size:11.5px}
+.cd-toolbar-side .cafe-chip{min-height:36px;padding:4px 12px;font-size:11.5px}
 .cd-saving{font-size:11px;color:var(--accent);font-weight:800}
 .cd-warn{font-size:11.5px;line-height:1.9;color:#ffb84d;background:rgba(245,166,35,.09);border:1px solid rgba(245,166,35,.35);border-radius:12px;padding:9px 12px}
 .cd-note{font-size:11.5px;line-height:1.9;color:var(--muted);background:var(--surface2);border:1px dashed var(--line);border-radius:12px;padding:8px 12px}
 .cd-hint{font-size:10.5px;line-height:1.8;color:var(--muted);padding:0 2px}
 .cd-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:9px}
-.cd-stat{display:flex;align-items:center;gap:10px;padding:12px 13px;min-width:0}
+.cd-stat{display:flex;align-items:center;gap:10px;padding:11px 13px;min-width:0;border-radius:16px;color:inherit;font-family:var(--site-font);text-align:right}
+button.cd-stat{cursor:pointer;transition:all .16s}
+button.cd-stat:hover{transform:translateY(-1px);border-color:color-mix(in srgb,var(--accent) 40%, transparent)}
+.cd-stat.paid.active{border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 22%, transparent)}
+.cd-stat.unpaid.active{border-color:rgba(255,60,90,.55);box-shadow:0 0 0 2px rgba(255,60,90,.16)}
 .cd-stat-ic{width:40px;height:40px;border-radius:12px;flex-shrink:0;display:grid;place-items:center;font-size:18px;background:color-mix(in srgb,var(--accent) 12%, transparent);border:1px solid color-mix(in srgb,var(--accent) 24%, transparent)}
 .cd-stat.paid .cd-stat-ic{background:rgba(34,197,94,.12);border-color:rgba(34,197,94,.3)}
 .cd-stat.unpaid .cd-stat-ic{background:rgba(255,60,90,.10);border-color:rgba(255,60,90,.28)}
 .cd-stat-body{min-width:0}
-.cd-stat-label{font-size:11px;color:var(--muted)}
-.cd-stat-val{font-size:clamp(15px,2.6vw,20px);font-weight:950;line-height:1.5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cd-stat-label{font-size:11px;color:var(--muted);display:flex;align-items:center;gap:4px}
+.cd-stat.paid.active .cd-stat-label,.cd-stat.unpaid.active .cd-stat-label{color:var(--text);font-weight:800}
+.cd-stat-val{font-size:clamp(15px,2.6vw,19px);font-weight:950;line-height:1.5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cd-stat-val small{font-size:10.5px;font-weight:700;color:var(--muted)}
 .cd-stat.paid .cd-stat-val{color:var(--accent)}
 .cd-stat.unpaid .cd-stat-val{color:#ff6b7a}
 .cd-stat-sub{font-size:10px;color:var(--muted);margin-top:1px}
+.cd-filters{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.cd-search{flex:1 1 220px;min-width:0;padding:5px 11px;min-height:42px}
+.cd-search input{min-height:32px;font-size:13px}
+.cd-filter-chips{margin-top:0}
 .cd-list{display:grid;gap:10px}
 .cd-card{padding:0;overflow:hidden;transition:border-color .15s}
 .cd-card.paid{border-color:color-mix(in srgb,var(--accent) 30%, var(--line))}
 .cd-card.unpaid{border-color:rgba(255,60,90,.32)}
 .cd-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 13px;background:linear-gradient(180deg,var(--surface),var(--surface2))}
-.cd-cust{display:flex;align-items:center;gap:10px;min-width:0;flex:1 1 260px;text-align:right;background:transparent;border:0;color:inherit;font-family:inherit;cursor:default;padding:0}
+.cd-cust{display:flex;align-items:center;gap:10px;min-width:0;flex:1 1 260px;text-align:right;background:transparent;border:0;color:inherit;font-family:var(--site-font);cursor:default;padding:0}
 .cd-avatar{width:42px;height:42px;border-radius:13px;flex-shrink:0;display:grid;place-items:center;font-weight:950;font-size:14px;background:color-mix(in srgb,var(--accent) 14%, transparent);border:1px solid color-mix(in srgb,var(--accent) 25%, transparent);color:var(--accent)}
 .cd-card.unpaid .cd-avatar{background:rgba(255,60,90,.10);border-color:rgba(255,60,90,.28);color:#ff8a95}
 .cd-cust-info{display:flex;flex-direction:column;min-width:0;gap:2px}
@@ -2566,14 +2719,180 @@ body.has-reels .modern-nav, body.has-reels .mobile-bottom-nav{ display:none !imp
 .cd-remove:hover:not(:disabled){background:rgba(255,60,90,.14);border-color:rgba(255,60,90,.35)}
 .cd-remove:disabled{opacity:.4;cursor:not-allowed}
 .cd-add-wrap{padding-top:2px}
-.cd-add-btn{width:100%;min-height:38px;border-style:dashed}
+.cd-add-btn{width:100%;min-height:40px;border-style:dashed}
 .cd-add{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-.cd-add-product{flex:1 1 220px;min-width:0;padding:7px 10px;font-size:12px;min-height:36px}
-.cd-add-qty{width:64px;flex-shrink:0;padding:7px 8px;font-size:12px;min-height:36px;text-align:center}
-.cd-add-price{width:104px;flex-shrink:0;padding:7px 8px;font-size:12px;min-height:36px;text-align:center}
+.cd-add-product{flex:1 1 220px;min-width:0;padding:7px 10px;font-size:12px;min-height:38px}
+.cd-add-qty{width:64px;flex-shrink:0;padding:7px 8px;font-size:12px;min-height:38px;text-align:center}
+.cd-add-price{width:104px;flex-shrink:0;padding:7px 8px;font-size:12px;min-height:38px;text-align:center}
 
+/* ---------- صندوق ---------- */
+.cash-wrap{display:grid;gap:12px}
+.cash-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(168px,1fr));gap:9px}
+.cash-kpi{display:flex;align-items:center;gap:10px;padding:11px 12px;min-width:0;border-radius:16px}
+.cash-kpi-ic{width:38px;height:38px;flex-shrink:0;border-radius:12px;display:grid;place-items:center;font-size:18px;background:var(--surface2);border:1px solid var(--line)}
+.cash-kpi.green .cash-kpi-ic{background:color-mix(in srgb,var(--accent) 14%, transparent);border-color:color-mix(in srgb,var(--accent) 26%, transparent)}
+.cash-kpi.warn .cash-kpi-ic{background:rgba(245,166,35,.10);border-color:rgba(245,166,35,.3)}
+.cash-kpi-body{min-width:0;flex:1}
+.cash-kpi-label{font-size:10.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cash-kpi-val{font-size:clamp(14px,2.4vw,17px);font-weight:950;line-height:1.5;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cash-kpi-val small{font-size:10px;font-weight:700;color:var(--muted)}
+.cash-kpi.green .cash-kpi-val{color:var(--accent)}
+.cash-kpi.warn .cash-kpi-val{color:#ffb84d}
+.cash-kpi-sub{font-size:10px;color:var(--muted);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cash-actions{display:flex;gap:8px;flex-wrap:wrap}
+.cash-action{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:46px;padding:8px 15px;
+  border-radius:14px;border:1px solid var(--line);background:var(--surface);color:var(--text);
+  font-family:var(--site-font);font-size:12.5px;font-weight:900;cursor:pointer;transition:all .15s;
+}
+.cash-action:hover{border-color:color-mix(in srgb,var(--accent) 45%, transparent);transform:translateY(-1px)}
+.cash-action:active{transform:scale(.97)}
+.cash-action.primary{background:var(--accent);border-color:transparent;color:#052e16}
+.cash-action.warn{border-color:rgba(245,166,35,.4);color:#ffb84d;background:rgba(245,166,35,.06)}
+.cash-section-title{font-size:14px;font-weight:950;margin-bottom:8px}
+.cash-moves{display:grid;gap:7px}
+.cash-move{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:9px 12px}
+.cash-move-info{min-width:0;flex:1 1 180px}
+.cash-move-title{font-size:12.5px;font-weight:800;line-height:1.7;word-break:break-word}
+.cash-move-meta{font-size:10.5px;color:var(--muted);margin-top:2px}
+.cash-move-amount{font-weight:950;font-size:13.5px;white-space:nowrap;direction:ltr}
+.cash-move-amount.pos{color:var(--accent)}
+.cash-move-amount.neg{color:#ff6b7a}
+.cash-close-table table{min-width:780px}
+.cash-close-cards{display:none}
+.cash-close-card{display:grid;gap:8px;padding:12px;border-radius:16px}
+.cash-close-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:13px}
+.cash-close-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.cash-close-grid>div{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11.5px;background:var(--surface2);border-radius:9px;padding:5px 8px;min-width:0}
+.cash-close-grid span{color:var(--muted);font-size:10.5px;white-space:nowrap}
+.cash-close-grid b{font-weight:900;white-space:nowrap}
+.cash-close-foot{font-size:10.5px;color:var(--muted);border-top:1px dashed var(--line);padding-top:6px}
+
+/* ---------- گزارش‌ها ---------- */
+.rep-wrap{display:grid;gap:11px}
+.rep-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 12px;border-radius:16px}
+.rep-tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;max-width:100%;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.rep-tabs::-webkit-scrollbar{display:none}
+.rep-tabs .cafe-chip{min-height:36px;font-size:12px;padding:5px 13px;flex-shrink:0}
+.rep-toolbar-side{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.rep-ranges{display:inline-flex;gap:2px;padding:3px;border-radius:12px;border:1px solid var(--line);background:var(--surface2)}
+.rep-range{
+  border:0;background:transparent;color:var(--muted);font-family:var(--site-font);font-size:12px;font-weight:800;
+  padding:6px 12px;min-height:34px;border-radius:9px;cursor:pointer;white-space:nowrap;transition:all .15s;
+}
+.rep-range.on{background:var(--accent);color:#052e16}
+.rep-export{min-height:40px;white-space:nowrap}
+.rep-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:9px}
+.rep-kpi{display:flex;flex-direction:column;gap:2px;padding:11px 12px;border-radius:15px;min-width:0}
+.rep-kpi span{font-size:10.5px;color:var(--muted);white-space:nowrap}
+.rep-kpi b{font-size:clamp(14px,2.3vw,17px);font-weight:950;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rep-kpi b small{font-size:9.5px;color:var(--muted);font-weight:700}
+.rep-kpi.ok b{color:var(--accent)}
+.rep-table-wrap{padding:0;border-radius:16px}
+.rep-table-wrap table{min-width:640px}
+.rep-cards{display:none}
+.rep-card{padding:11px 12px;border-radius:15px;min-width:0}
+.rep-card-title{font-size:14px;font-weight:950;padding-bottom:6px;border-bottom:1px dashed var(--line);margin-bottom:6px}
+.rep-card-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 10px}
+.rep-card-row{display:flex;align-items:baseline;justify-content:space-between;gap:6px;min-width:0;font-size:11.5px}
+.rep-card-row span{color:var(--muted);font-size:10.5px;white-space:nowrap}
+.rep-card-row b{font-weight:800;text-align:left;word-break:break-word}
+
+/* ---------- تاریخچه یکپارچه ---------- */
+.hist-wrap{display:grid;gap:10px}
+.hist-toolbar{display:flex;flex-direction:column;gap:8px;padding:10px 11px;border-radius:16px}
+.hist-search{min-height:42px;border-radius:13px;padding:5px 11px}
+.hist-search input{font-size:13px;min-height:32px}
+.hist-filters{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.hist-filters::-webkit-scrollbar{display:none}
+.hist-filter{
+  display:inline-flex;align-items:center;gap:5px;flex-shrink:0;min-height:36px;padding:5px 13px;border-radius:999px;
+  border:1px solid var(--line);background:var(--surface);color:var(--muted);
+  font-family:var(--site-font);font-size:12px;font-weight:800;cursor:pointer;white-space:nowrap;transition:all .15s;
+}
+.hist-filter.on{background:var(--accent);border-color:transparent;color:#052e16}
+.hist-filter:active{transform:scale(.96)}
+.hist-info{font-size:10.5px;color:var(--muted);line-height:1.8;padding:0 2px}
+.hist-row{display:flex;gap:10px;align-items:flex-start;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 11px;transition:border-color .15s;min-width:0}
+.hist-row:hover{border-color:color-mix(in srgb,var(--accent) 32%, transparent)}
+.hist-ic{width:38px;height:38px;flex-shrink:0;border-radius:11px;display:grid;place-items:center;font-size:17px;background:var(--surface2);border:1px solid var(--line)}
+.hist-ic.sale{background:color-mix(in srgb,var(--accent) 13%, transparent);border-color:color-mix(in srgb,var(--accent) 25%, transparent)}
+.hist-ic.person{background:rgba(59,130,246,.10);border-color:rgba(59,130,246,.25)}
+.hist-ic.audit{background:rgba(245,166,35,.09);border-color:rgba(245,166,35,.22)}
+.hist-pill{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font-size:10px;font-weight:800;border:1px solid var(--line);background:var(--surface2);color:var(--muted);white-space:nowrap}
+.hist-meta{font-size:10.5px;color:var(--muted);margin-top:3px;line-height:1.8;word-break:break-word}
+.hist-pager{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.hist-pager .btn{min-height:40px;padding:6px 16px}
+
+/* ── چاپ رسید ── */
+@media print{
+  body *{visibility:hidden !important}
+  .receipt-print, .receipt-print *{visibility:visible !important}
+  .receipt-print{position:absolute !important;top:0;right:0;left:0;width:100%;max-width:none;background:#fff !important;color:#000 !important;border-radius:0 !important;padding:24px !important}
+}
+
+/* =========================================================
+   RESPONSIVE
+   ========================================================= */
+
+/* تبلت / موبایل: سبد خرید به شیت پایینی تبدیل می‌شود */
+@media (max-width:1024px){
+  .cafe-sales{padding-bottom:78px}
+  .cafe-pos{flex-direction:column;align-items:stretch}
+  .cafe-cart{
+    position:fixed;inset:auto 0 0 0;z-index:130;width:100%;max-width:none;max-height:min(90dvh,860px);
+    padding:18px 0 0;border-radius:22px 22px 0 0;border-bottom:0;
+    border-color:color-mix(in srgb,var(--accent) 30%, var(--line));
+    box-shadow:0 -16px 50px rgba(0,0,0,.42);
+    transform:translateY(106%);visibility:hidden;pointer-events:none;
+    transition:transform .28s cubic-bezier(.22,.85,.36,1), visibility .28s;
+  }
+  .cafe-cart.open{transform:none;visibility:visible;pointer-events:auto}
+  .cafe-cart::before{content:'';position:absolute;top:7px;left:50%;transform:translateX(-50%);width:42px;height:4px;border-radius:999px;background:var(--line)}
+  .cafe-cart-head{padding:0 14px;margin-bottom:10px}
+  .cafe-cart-head h3{font-size:16px}
+  .cafe-cart-close{display:grid}
+  .cafe-cart-scroll{padding:0 14px 10px}
+  .cafe-cart-foot{padding:8px 14px calc(12px + env(safe-area-inset-bottom));background:var(--surface2);border-top:1px solid var(--line)}
+  .cafe-total{margin-top:0;padding-top:8px;border-top:0}
+  .cafe-cart-backdrop{
+    display:block;position:fixed;inset:0;z-index:125;background:rgba(2,6,23,.55);
+    backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px);
+    opacity:0;pointer-events:none;transition:opacity .22s;
+  }
+  .cafe-cart-backdrop.open{opacity:1;pointer-events:auto}
+
+  .cafe-mobilebar{
+    display:flex;position:fixed;left:10px;right:10px;bottom:10px;z-index:45;
+    align-items:center;justify-content:space-between;gap:10px;
+    background:var(--surface);border:1px solid color-mix(in srgb,var(--accent) 45%, transparent);
+    border-radius:16px;padding:9px 10px 9px 14px;box-shadow:0 12px 34px rgba(0,0,0,.4);
+    font-size:13px;animation:cafeUp .22s ease both;
+  }
+  .cafe-mobilebar-info{display:flex;flex-direction:column;gap:0;min-width:0;line-height:1.5}
+  .cafe-mobilebar-info span{font-size:11px;color:var(--muted);white-space:nowrap}
+  .cafe-mobilebar-info b{font-size:15px;font-weight:950;color:var(--accent);direction:ltr;align-self:flex-start}
+  .cafe-mobilebar button{
+    min-height:46px;padding:8px 18px;border-radius:999px;border:0;cursor:pointer;flex-shrink:0;
+    background:var(--accent);color:#052e16;font-family:var(--site-font);font-size:13px;font-weight:900;
+  }
+}
+
+/* موبایل: هدر و تب‌ها فشرده‌تر، هم‌تراز با نوار بالای ادمین */
+@media (max-width:860px){
+  .cafe-tabs-wrap{top:calc(var(--nav-h) + 56px)}
+  .cafe-mobilebar{bottom:calc(70px + env(safe-area-inset-bottom))}
+  .cafe-hero{padding:11px 12px;border-radius:18px}
+  .cafe-hero-logo{width:40px;height:40px;font-size:21px;border-radius:12px}
+  .cafe-hero-sub{font-size:10.5px}
+  .cafe-tab{min-height:40px;padding:5px 12px;font-size:12px}
+  .rep-kpis{grid-template-columns:repeat(2,1fr)}
+  .inv-stats{grid-template-columns:repeat(3,1fr)}
+}
+
+/* موبایل متوسط: کارت‌ها و ابزارها تک‌ستونی/دو‌ستونی */
 @media (max-width:760px){
-  .cafe-daily .cd-head{flex-direction:column;align-items:stretch;gap:8px}
+  .cafe-daily .cd-head{flex-direction:column;align-items:stretch;gap:8px;flex-wrap:nowrap}
   .cafe-daily .cd-cust{flex:none;width:100%;cursor:pointer}
   .cafe-daily .cd-chev{display:inline-block}
   .cafe-daily .cd-head-side{justify-content:space-between;width:100%}
@@ -2584,11 +2903,12 @@ body.has-reels .modern-nav, body.has-reels .mobile-bottom-nav{ display:none !imp
   .cafe-daily .cd-item-row{display:flex;flex-wrap:wrap;gap:7px;padding:8px 9px}
   .cafe-daily .cd-name{order:1;flex:1 1 calc(100% - 120px)}
   .cafe-daily .cd-total{order:2;margin-inline-start:auto}
+  .cafe-daily .cd-total{flex:0 0 auto}
   .cafe-daily .cd-qty{order:3;flex:1 1 130px}
   .cafe-daily .cd-item-row>.cd-price-input{order:4;width:106px;flex:0 0 auto}
   .cafe-daily .cd-remove{order:5;margin-inline-start:auto;width:34px;height:34px}
   .cafe-daily .cd-qty .cafe-step{width:34px;height:34px}
-  .cafe-daily .cd-input{min-height:34px}
+  .cafe-daily .cd-input{min-height:36px}
   .cafe-daily .cd-qty-input{width:46px}
   .cafe-daily .cd-add-product{flex-basis:100%}
   .cafe-daily .cd-add{display:grid;grid-template-columns:1fr 1fr;gap:6px}
@@ -2600,7 +2920,109 @@ body.has-reels .modern-nav, body.has-reels .mobile-bottom-nav{ display:none !imp
   .cd-date-box{flex:1}
   .cd-date-input{width:100%}
   .cd-toolbar-side{width:100%;justify-content:flex-end}
+  .cd-filters{align-items:stretch}
+  .cd-search{flex-basis:100%}
+
+  .cash-close-table{display:none}
+  .cash-close-cards{display:grid;gap:8px}
+
+  .rep-table-wrap{display:none}
+  .rep-cards{display:grid;gap:8px}
+  .rep-toolbar-side{width:100%;justify-content:space-between}
+  .rep-tabs{width:100%}
+  .rep-tabs .cafe-chip{flex:0 0 auto}
+
+  .inv-stats{grid-template-columns:repeat(2,1fr)}
+  .inv-stat:last-child{grid-column:1 / -1}
+  .inv-toolbar{align-items:stretch}
+  .inv-add-btn{flex:1 1 100%}
+  .cafe-chips{flex-wrap:nowrap;overflow-x:auto;padding-bottom:3px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  .cafe-chips::-webkit-scrollbar{display:none}
+  .cafe-chips .cafe-chip{flex-shrink:0}
+  .cd-filter-chips.cafe-chips,.inv-chips.cafe-chips{margin-top:0}
+
+  .acc-summary{grid-template-columns:repeat(2,1fr)}
+  .acc-summary-card:last-child{grid-column:1 / -1}
+  .acc-toolbar{align-items:stretch}
+  .acc-new{flex:1 1 100%}
+  .acc-side{flex:1 1 100%;justify-content:space-between;border-top:1px dashed var(--line);padding-top:8px}
+  .acc-actions{margin-inline-start:auto}
+
+  .cash-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .cash-action.primary{grid-column:1 / -1}
+  .cash-action:last-child:nth-child(odd){grid-column:1 / -1}
+
+  .cafe-recent-head{align-items:stretch}
+  .cafe-recent-search{max-width:none;flex:1 1 100%;min-height:42px}
+  .cafe-sale-row{flex-direction:column;align-items:stretch;gap:8px;flex-wrap:nowrap}
+  .cafe-sale-main{flex:none;padding-bottom:2px}
+  .cafe-sale-detail{flex-basis:auto;width:100%}
+  .cafe-sale-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(68px,1fr));gap:6px}
+  .cafe-sale-actions .btn{min-height:38px;padding:6px 8px;font-size:12px}
+  .cafe-catalog>.cafe-searchbar{min-height:48px}
+  .cafe-recent-head h3{flex-basis:100%}
 }
+
+/* موبایل کوچک */
+@media (max-width:640px){
+  .cafe-hero{gap:8px}
+  .cafe-hero-main{flex:1 1 100%}
+  .cafe-hero-side{width:100%;justify-content:flex-end}
+  .cafe-alert{min-height:34px;font-size:11px}
+  .cafe-icon-btn{width:36px;height:36px}
+  .cafe-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .cafe-prod{min-height:92px;padding:10px}
+  .cafe-chip{min-height:38px}
+  .cafe-chip-sm{min-height:34px}
+  .cafe-step{width:38px;height:38px;font-size:19px}
+  .cafe-seg button{min-height:52px;font-size:12.5px}
+  .cafe-key{min-height:50px}
+  .cafe-submit{min-height:56px}
+  .cafe-searchbar input{font-size:15px}
+
+  .cafe-modal-overlay{align-items:flex-end;padding:0}
+  .cafe-modal-card,.cafe-modal-card.wide{
+    width:100%;max-width:none;max-height:92dvh;border-radius:22px 22px 0 0;border-bottom:0;
+    animation:cafeSheetIn .26s cubic-bezier(.22,.85,.36,1) both;
+  }
+  .cafe-modal-head{padding:12px 14px 11px;position:relative}
+  .cafe-modal-head::before{content:'';position:absolute;top:6px;left:50%;transform:translateX(-50%);width:40px;height:4px;border-radius:999px;background:var(--line)}
+  .cafe-modal-title{font-size:14.5px}
+  .cafe-modal-body{padding:12px 14px calc(16px + env(safe-area-inset-bottom))}
+  .cafe-shell .btn.btn-sm,.cafe-modal-card .btn.btn-sm{min-height:38px;padding:6px 12px}
+
+  .inv-card{padding:10px 11px}
+  .inv-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .inv-actions .btn{min-height:40px}
+  .inv-actions .btn:only-child{grid-column:1 / -1}
+  .inv-name{font-size:13.5px}
+  .inv-stock{min-width:58px}
+  .inv-stock b{font-size:17px}
+
+  .acc-card{padding:10px 11px}
+  .acc-summary-card{padding:10px 11px;flex-direction:column;align-items:flex-start;gap:0}
+  .acc-actions .btn{min-height:40px}
+  .acc-person{flex-basis:100%}
+
+  .cash-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .cash-kpi{padding:9px 10px;gap:8px}
+  .cash-kpi-ic{width:34px;height:34px;font-size:16px}
+  .cash-kpi-sub{display:none}
+  .cash-move{padding:9px 10px}
+  .cash-action{min-height:48px;padding:8px 8px;font-size:12px}
+
+  .rep-kpi{padding:9px 10px}
+  .rep-card-grid{grid-template-columns:1fr}
+  .rep-toolbar{padding:9px 10px}
+  .rep-range{min-height:38px;padding:6px 10px}
+  .rep-export{flex:1;min-height:42px}
+
+  .hist-toolbar{padding:9px 10px}
+  .hist-filter{min-height:38px}
+  .hist-row{padding:9px 10px;gap:8px}
+  .hist-ic{width:34px;height:34px;font-size:15px}
+}
+
 @media (max-width:520px){
   .cd-date-label{font-size:12px}
   .cd-stats{grid-template-columns:1fr}
@@ -2610,6 +3032,26 @@ body.has-reels .modern-nav, body.has-reels .mobile-bottom-nav{ display:none !imp
   .cd-avatar{width:38px;height:38px}
   .cd-cust-name{font-size:13.5px}
   .cd-head-side{gap:6px}
-  .cd-sum b{font-size:13.5px}
+  .cd-sum b{font-size:14px}
   .cd-status button{padding:7px 9px;font-size:11px;min-height:40px}
+  .cd-head-side .cd-status{order:2}
+  .cd-head-side .cd-sum{order:1}
+}
+
+/* صفحه‌های باریک: خط سبد دو ردیفه می‌شود تا قیمت/جمع جا شود */
+@media (max-width:420px){
+  .cafe-line{grid-template-columns:minmax(0,1fr) 38px 26px 38px 66px;row-gap:5px;padding:8px 9px}
+  .cafe-line .qty-val{font-size:13px}
+  .cafe-line .qty-price{min-height:36px;font-size:13px;padding:4px 3px}
+  .cafe-line .tot{grid-column:1 / -1;text-align:left;padding-top:5px;margin-top:1px;border-top:1px dashed var(--line);font-size:12.5px}
+  .cafe-line .nm>div:first-child{font-size:12px}
+  .cafe-total .v{font-size:21px}
+  .cafe-hero-sub{display:none}
+  .cash-close-grid{grid-template-columns:1fr}
+}
+
+/* کاهش انیمیشن برای کاربرانی که ترجیح می‌دهند */
+@media (prefers-reduced-motion:reduce){
+  .cafe-fade,.cafe-panel,.cafe-pop,.cafe-modal-overlay,.cafe-modal-card,.cafe-mobilebar{animation:none !important}
+  .cafe-cart,.cafe-cart-backdrop{transition:none !important}
 }

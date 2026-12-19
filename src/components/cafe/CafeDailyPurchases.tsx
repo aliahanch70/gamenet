@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../contexts/AuthContext'
 import { fa, type CafeProduct, type CafeSale, type CafeSaleItem } from '../../lib/cafe'
-import { Empty, Loading, Msg } from './ui'
+import { Empty, Loading, Msg, useCafeRefresh } from './ui'
 
 type SaleWithItems = CafeSale & { cafe_sale_items?: CafeSaleItem[] }
 type Status = 'paid' | 'unpaid'
@@ -135,6 +135,8 @@ export default function CafeDailyPurchases() {
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
   const [addingKey, setAddingKey] = useState<string | null>(null)
   const [addForm, setAddForm] = useState({ productId: '', qty: '1', price: '' })
+  const [statusFilter, setStatusFilter] = useState<'all' | 'paid' | 'unpaid'>('all')
+  const [search, setSearch] = useState('')
 
   /** قفل همزمانی برای جلوگیری از ارسال دو درخواست پشت‌سرهم (مثلاً blur + کلیک) */
   const lockRef = useRef(false)
@@ -214,6 +216,7 @@ export default function CafeDailyPurchases() {
     load()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [date])
+  useCafeRefresh('daily', () => { load(true) })
 
   const groups = useMemo<DailyGroup[]>(() => {
     const map = new Map<string, {
@@ -263,6 +266,13 @@ export default function CafeDailyPurchases() {
   }, [sales, statuses])
 
   const totalSales = useMemo(() => groups.reduce((s, g) => s + g.total, 0), [groups])
+  const shownGroups = useMemo(() => {
+    const needle = search.trim().toLowerCase()
+    return groups.filter(g => (
+      (statusFilter === 'all' || g.status === statusFilter) &&
+      (!needle || g.name.toLowerCase().includes(needle))
+    ))
+  }, [groups, statusFilter, search])
   /** مبلغ پرداخت‌شده: برای گروه پرداخت‌شده کل مبلغ، و برای گروه بدهی بخش نقدی/کارتی (یا کل مبلغ اگر نسیه‌ای نبوده) */
   const debtAmount = useMemo(() => groups.reduce((s, g) => {
     if (g.status === 'paid') return s
@@ -504,7 +514,7 @@ export default function CafeDailyPurchases() {
 
       {loading ? <Loading rows={3} /> : (
         <>
-          {/* کارت‌های خلاصه */}
+          {/* کارت‌های خلاصه — کارت‌های پرداخت‌شده/بدهی فیلتر سریع هستند */}
           <div className="cd-stats">
             <div className="card cd-stat">
               <div className="cd-stat-ic">🧾</div>
@@ -514,22 +524,32 @@ export default function CafeDailyPurchases() {
                 <div className="cd-stat-sub">{fa(groups.length)} مشتری · {fa(totalItems)} قلم کالا</div>
               </div>
             </div>
-            <div className="card cd-stat paid">
+            <button
+              type="button"
+              className={'card cd-stat paid' + (statusFilter === 'paid' ? ' active' : '')}
+              title="نمایش فقط پرداخت‌شده‌ها"
+              onClick={() => setStatusFilter(f => f === 'paid' ? 'all' : 'paid')}
+            >
               <div className="cd-stat-ic">✅</div>
               <div className="cd-stat-body">
                 <div className="cd-stat-label">پرداخت‌شده</div>
                 <div className="cd-stat-val">{fa(paidAmount)} <small>تومان</small></div>
                 <div className="cd-stat-sub">{fa(groups.filter(g => g.status === 'paid').length)} مشتری تسویه‌شده</div>
               </div>
-            </div>
-            <div className="card cd-stat unpaid">
+            </button>
+            <button
+              type="button"
+              className={'card cd-stat unpaid' + (statusFilter === 'unpaid' ? ' active' : '')}
+              title="نمایش فقط بدهی‌ها"
+              onClick={() => setStatusFilter(f => f === 'unpaid' ? 'all' : 'unpaid')}
+            >
               <div className="cd-stat-ic">🔴</div>
               <div className="cd-stat-body">
                 <div className="cd-stat-label">بدهی / نپرداخته</div>
                 <div className="cd-stat-val">{fa(debtAmount)} <small>تومان</small></div>
                 <div className="cd-stat-sub">{fa(groups.filter(g => g.status === 'unpaid').length)} مشتری با مانده</div>
               </div>
-            </div>
+            </button>
           </div>
 
           {!isAdmin && (
@@ -543,8 +563,22 @@ export default function CafeDailyPurchases() {
           ) : (
             <>
               <div className="cd-hint">✍️ ویرایش تعداد و قیمت هر قلم با خروج از کادر یا Enter خودکار ذخیره می‌شود.</div>
+              <div className="cd-filters">
+                <div className="card cafe-searchbar cd-search">
+                  <span style={{ fontSize: 15 }}>🔍</span>
+                  <input placeholder="جستجوی مشتری…" value={search} onChange={e => setSearch(e.target.value)} />
+                </div>
+                <div className="cafe-chips cd-filter-chips">
+                  <button type="button" className={'cafe-chip' + (statusFilter === 'all' ? ' on' : '')} onClick={() => setStatusFilter('all')}>همه ({fa(groups.length)})</button>
+                  <button type="button" className={'cafe-chip' + (statusFilter === 'paid' ? ' on' : '')} onClick={() => setStatusFilter('paid')}>✅ پرداخت‌شده</button>
+                  <button type="button" className={'cafe-chip' + (statusFilter === 'unpaid' ? ' on' : '')} onClick={() => setStatusFilter('unpaid')}>🔴 بدهی</button>
+                </div>
+              </div>
+              {shownGroups.length === 0 ? (
+                <Empty text="مشتری‌ای با این فیلتر پیدا نشد." />
+              ) : (
               <div className="cd-list">
-              {groups.map(g => {
+              {shownGroups.map(g => {
                 const isOpen = !!expanded[g.key]
                 const isBusy = saving === 'status:' + g.key
                 const statusDisabled = isBusy || !!saving || !isAdmin || !g.canToggle
@@ -752,6 +786,7 @@ export default function CafeDailyPurchases() {
                 )
               })}
               </div>
+              )}
             </>
           )}
         </>

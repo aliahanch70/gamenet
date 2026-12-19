@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../contexts/AuthContext'
 import { fa, faDT, type CafeProduct, type CafeStockMove } from '../../lib/cafe'
-import { Modal, Field, Msg, Empty, Confirm, Loading } from './ui'
+import { Modal, Field, Msg, Empty, Confirm, Loading, useCafeRefresh } from './ui'
 
 const CATS = ['نوشیدنی', 'خوراکی', 'تنقلات', 'عمومی']
 
@@ -12,6 +12,8 @@ export default function CafeInventory(){
   const [msg, setMsg] = useState<{ t: string; ok?: boolean } | null>(null)
   const [busy, setBusy] = useState(false)
   const [q, setQ] = useState('')
+  const [catFilter, setCatFilter] = useState('همه')
+  const [lowOnly, setLowOnly] = useState(false)
   const [openForm, setOpenForm] = useState(false)
   const [editId, setEditId] = useState<string | null>(null)
   const [form, setForm] = useState({ name: '', category: CATS[0], buy_price: '', sell_price: '', stock: '0', low_stock: '5', is_active: true })
@@ -31,6 +33,7 @@ export default function CafeInventory(){
     setProducts((data as CafeProduct[]) || [])
   }
   useEffect(() => { load() }, [])
+  useCafeRefresh('stock', load)
 
   const openNew = () => {
     setEditId(null)
@@ -102,54 +105,95 @@ export default function CafeInventory(){
     setMoves((data as CafeStockMove[]) || [])
   }
 
-  const filtered = q ? products.filter(p => p.name.includes(q) || p.category.includes(q)) : products
+  const cats = Array.from(new Set(products.map(p => p.category).filter(Boolean)))
+  const activeProducts = products.filter(p => p.is_active)
+  const lowCount = activeProducts.filter(p => p.stock <= p.low_stock).length
+  const stockValue = activeProducts.reduce((s, p) => s + Number(p.stock || 0) * Number(p.buy_price || 0), 0)
+  const filtered = products.filter(p => {
+    if (catFilter !== 'همه' && p.category !== catFilter) return false
+    if (lowOnly && !(p.is_active && p.stock <= p.low_stock)) return false
+    if (q && !p.name.includes(q) && !p.category.includes(q)) return false
+    return true
+  })
 
   if (loading && !products.length) return <Loading rows={4} />
 
   return (
-    <div style={{ marginTop: 14, display: 'grid', gap: 12 }}>
+    <div className="inv-wrap">
       {msg && <Msg text={msg.t} tone={msg.ok ? 'ok' : 'err'} />}
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        <input className="input" placeholder="جستجو…" value={q} onChange={e => setQ(e.target.value)} style={{ maxWidth: 200, padding: '7px 12px', fontSize: 12, borderRadius: 999 }} />
-        {isAdmin && <button className="btn btn-primary btn-sm" onClick={openNew}>+ محصول جدید</button>}
-        {!isAdmin && <span style={{ fontSize: 11.5, color: 'var(--muted)', alignSelf: 'center' }}>نمایش فقط‌خواندنی — افزودن/ویرایش محصول فقط توسط مدیر</span>}
+
+      <div className="inv-stats">
+        <div className="card inv-stat">
+          <span className="inv-stat-ic">📦</span>
+          <div><span>کالاهای فعال</span><b>{fa(activeProducts.length)}</b></div>
+        </div>
+        <div className={'card inv-stat' + (lowCount ? ' warn' : '')}>
+          <span className="inv-stat-ic">⚠️</span>
+          <div><span>کمبود موجودی</span><b>{fa(lowCount)}</b></div>
+        </div>
+        <div className="card inv-stat">
+          <span className="inv-stat-ic">💰</span>
+          <div><span>ارزش انبار</span><b>{fa(stockValue)} <small style={{ fontSize: 10, fontWeight: 700, color: 'var(--muted)' }}>ت</small></b></div>
+        </div>
       </div>
 
-      {filtered.length === 0 ? <Empty text="محصولی نیست." /> : (
-        <div style={{ display: 'grid', gap: 8 }}>
+      <div className="inv-toolbar">
+        <div className="card cafe-searchbar inv-search">
+          <span style={{ fontSize: 16 }}>🔍</span>
+          <input placeholder="جستجوی محصول یا دسته…" value={q} onChange={e => setQ(e.target.value)} />
+        </div>
+        {isAdmin && <button className="btn btn-primary btn-sm inv-add-btn" onClick={openNew}>+ محصول جدید</button>}
+      </div>
+      {!isAdmin && <div className="cd-note">نمایش فقط‌خواندنی — افزودن/ویرایش محصول فقط توسط مدیر انجام می‌شود.</div>}
+
+      <div className="cafe-chips inv-chips">
+        <button type="button" className={'cafe-chip' + (catFilter === 'همه' ? ' on' : '')} onClick={() => setCatFilter('همه')}>همه</button>
+        {cats.map(c => (
+          <button key={c} type="button" className={'cafe-chip' + (catFilter === c ? ' on' : '')} onClick={() => setCatFilter(c)}>{c}</button>
+        ))}
+        <button type="button" className={'cafe-chip' + (lowOnly ? ' on' : '')} onClick={() => setLowOnly(v => !v)}>⚠️ کمبود موجودی {fa(lowCount)}</button>
+      </div>
+
+      {filtered.length === 0 ? <Empty text="محصولی با این فیلتر پیدا نشد." /> : (
+        <div className="inv-list">
           {filtered.map(p => {
             const low = p.stock <= p.low_stock
+            const lowTone = p.stock === 0 ? 'zero' : 'low'
             return (
-              <div key={p.id} className="card" style={{ padding: '10px 12px', opacity: p.is_active ? 1 : .55 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontWeight: 800, fontSize: 12 }}>
-                      {p.name} {!p.is_active && <span className="badge" style={{ fontSize: 9 }}>غیرفعال</span>}
-                      {low && p.is_active && <span className="badge" style={{ fontSize: 9, color: p.stock === 0 ? '#ff6b7a' : '#ffb84d' }}>{p.stock === 0 ? 'ناموجود' : 'کمبود موجودی'}</span>}
+              <div key={p.id} className={'card inv-card' + (low && p.is_active ? ' low' : '')} style={{ opacity: p.is_active ? 1 : .55 }}>
+                <div className="inv-main">
+                  <div className="inv-info">
+                    <div className="inv-name">
+                      {p.name}
+                      {!p.is_active && <span className="badge" style={{ fontSize: 9.5 }}>غیرفعال</span>}
+                      {low && p.is_active && <span className="badge" style={{ fontSize: 9.5, color: p.stock === 0 ? '#ff6b7a' : '#ffb84d' }}>{p.stock === 0 ? 'ناموجود' : 'کمبود موجودی'}</span>}
                     </div>
-                    <div style={{ fontSize: 10, color: 'var(--muted)', marginTop: 2 }}>
-                      {p.category} · خرید {fa(p.buy_price)} · فروش {fa(p.sell_price)} ت · هشدار زیر {fa(p.low_stock)}
+                    <div className="inv-meta">
+                      {p.category} · خرید {fa(p.buy_price)} ت · فروش {fa(p.sell_price)} ت · هشدار زیر {fa(p.low_stock)}
                     </div>
                   </div>
-                  <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-                    <span className="badge" style={{ fontSize: 11, color: low ? '#ffb84d' : 'var(--accent)' }}>موجودی: {fa(p.stock)}</span>
-                    <button className="btn btn-ghost btn-sm" onClick={() => showMoves(p.id)}>گردش</button>
-                    {isAdmin && (
-                      <>
-                        <button className="btn btn-ghost btn-sm" onClick={() => { setStockInId(p.id); setStockIn({ qty: '', buy_price: String(p.buy_price), note: '', pay_cash: true }) }}>📥 ورود کالا</button>
-                        <button className="btn btn-ghost btn-sm" onClick={() => { setAdjustId(p.id); setAdjust({ qty: String(p.stock), reason: '' }) }}>تعدیل موجودی</button>
-                        <button className="btn btn-ghost btn-sm" onClick={() => openEdit(p)}>ویرایش</button>
-                        <button className="btn btn-ghost btn-sm" onClick={() => setDelProduct(p)} style={{ color: '#ff6b7a' }}>غیرفعال‌سازی</button>
-                      </>
-                    )}
+                  <div className="inv-stock">
+                    <span>موجودی</span>
+                    <b className={low && p.is_active ? lowTone : ''}>{fa(p.stock)}</b>
                   </div>
                 </div>
+                <div className="inv-actions">
+                  <button className="btn btn-ghost btn-sm" onClick={() => showMoves(p.id)}>📜 گردش</button>
+                  {isAdmin && (
+                    <>
+                      <button className="btn btn-ghost btn-sm" onClick={() => { setStockInId(p.id); setStockIn({ qty: '', buy_price: String(p.buy_price), note: '', pay_cash: true }) }}>📥 ورود کالا</button>
+                      <button className="btn btn-ghost btn-sm" onClick={() => { setAdjustId(p.id); setAdjust({ qty: String(p.stock), reason: '' }) }}>⚖️ تعدیل موجودی</button>
+                      <button className="btn btn-ghost btn-sm" onClick={() => openEdit(p)}>✏️ ویرایش</button>
+                      <button className="btn btn-ghost btn-sm" onClick={() => setDelProduct(p)} style={{ color: '#ff6b7a' }}>غیرفعال‌سازی</button>
+                    </>
+                  )}
+                </div>
                 {movesFor === p.id && (
-                  <div style={{ marginTop: 8, borderTop: '1px solid var(--line)', paddingTop: 8, display: 'grid', gap: 4 }}>
+                  <div className="inv-moves">
                     {moves.length === 0 ? <div style={{ fontSize: 11, color: 'var(--muted)' }}>گردشی ثبت نشده.</div> : moves.map(m => (
-                      <div key={m.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap', fontSize: 11 }}>
+                      <div key={m.id} className="inv-move">
                         <span>
-                          <span style={{ color: m.qty > 0 ? 'var(--accent)' : '#ff6b7a', fontWeight: 800 }}>{m.qty > 0 ? '+' : ''}{fa(m.qty)}</span>
+                          <b style={{ color: m.qty > 0 ? 'var(--accent)' : '#ff6b7a' }}>{m.qty > 0 ? '+' : ''}{fa(m.qty)}</b>
                           {' '}{m.reason || '—'}
                         </span>
                         <span style={{ color: 'var(--muted)' }}>{faDT(m.created_at)} · {m.profiles?.username || '—'}</span>
@@ -183,7 +227,7 @@ export default function CafeInventory(){
           فعال (در صفحه فروش نمایش داده شود)
         </label>
         {editId && <div style={{ fontSize: 10, color: 'var(--muted)', marginBottom: 10 }}>موجودی فقط از طریق «ورود کالا» یا ثبت فروش تغییر می‌کند.</div>}
-        <button className="btn btn-primary" disabled={busy} onClick={save} style={{ width: '100%' }}>{busy ? '…' : 'ذخیره'}</button>
+        <button className="btn btn-primary" disabled={busy} onClick={save} style={{ width: '100%', minHeight: 46 }}>{busy ? '…' : 'ذخیره'}</button>
       </Modal>
 
       {/* ورود کالا */}
@@ -195,7 +239,7 @@ export default function CafeInventory(){
           <input type="checkbox" checked={stockIn.pay_cash} onChange={e => setStockIn({ ...stockIn, pay_cash: e.target.checked })} />
           خرید نقدی است (از صندوق کسر شود)
         </label>
-        <button className="btn btn-primary" disabled={busy} onClick={doStockIn} style={{ width: '100%' }}>{busy ? '…' : 'ثبت ورود'}</button>
+        <button className="btn btn-primary" disabled={busy} onClick={doStockIn} style={{ width: '100%', minHeight: 46 }}>{busy ? '…' : 'ثبت ورود'}</button>
       </Modal>
 
       {/* تعدیل موجودی (انبارگردانی) */}
@@ -205,7 +249,7 @@ export default function CafeInventory(){
         </div>
         <Field label="موجودی واقعی (عدد)"><input className="input" type="number" min={0} value={adjust.qty} onChange={e => setAdjust({ ...adjust, qty: e.target.value })} /></Field>
         <Field label="دلیل تعدیل"><input className="input" value={adjust.reason} onChange={e => setAdjust({ ...adjust, reason: e.target.value })} placeholder="مثلاً انبارگردانی پایان هفته / شکستگی" /></Field>
-        <button className="btn btn-primary" disabled={busy} onClick={doAdjust} style={{ width: '100%' }}>{busy ? '…' : 'ثبت تعدیل'}</button>
+        <button className="btn btn-primary" disabled={busy} onClick={doAdjust} style={{ width: '100%', minHeight: 46 }}>{busy ? '…' : 'ثبت تعدیل'}</button>
       </Modal>
 
       <Confirm

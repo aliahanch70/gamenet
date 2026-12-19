@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import { fa, faDT, dayKey, monthKey, exportExcel, type CafeSale, type CafeProduct, type CafePerson } from '../../lib/cafe'
-import { Empty, Msg, Loading } from './ui'
+import { Empty, Msg, Loading, useCafeRefresh } from './ui'
 
 type Range = 'today' | 'month' | 'all'
 type Tab = 'daily' | 'monthly' | 'product' | 'expenses' | 'stock' | 'debts'
@@ -14,6 +14,7 @@ export default function CafeReports(){
   const [expenses, setExpenses] = useState<{ type: string; amount: number; created_at: string }[]>([])
   const [people, setPeople] = useState<CafePerson[]>([])
   const [ledgerRows, setLedgerRows] = useState<{ person_id: string; amount: number; created_at: string }[]>([])
+  const [items, setItems] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const [err, setErr] = useState<string | null>(null)
 
@@ -23,20 +24,24 @@ export default function CafeReports(){
     let q1: any = supabase.from('cafe_sales').select('id,total,cost_total,method,status,created_at').order('created_at', { ascending: false }).limit(2000)
     let r1: any = await q1.eq('status', 'completed')
     if (r1.error) r1 = await supabase.from('cafe_sales').select('id,total,cost_total,method,created_at').order('created_at', { ascending: false }).limit(2000)
-    const [{ data: ps }, { data: cm }, { data: pp }, { data: lg }] = await Promise.all([
+    const [{ data: ps }, { data: cm }, { data: pp }, { data: lg }, { data: its }] = await Promise.all([
       supabase.from('cafe_products').select('*').order('name'),
       supabase.from('cafe_cash_moves').select('type,amount,created_at').lt('amount', 0).order('created_at', { ascending: false }).limit(2000),
       supabase.from('cafe_people').select('*').order('name'),
       supabase.from('cafe_ledger').select('person_id,amount,created_at').order('created_at', { ascending: true }).limit(5000),
+      supabase.from('cafe_sale_items').select('sale_id,product_name,qty,unit_price,unit_cost').limit(5000),
     ])
     setLoading(false)
+    setErr(r1.error ? r1.error.message : null)
     setSales((r1.data as CafeSale[]) || [])
     setProducts((ps as CafeProduct[]) || [])
     setExpenses((cm as any[]) || [])
     setPeople((pp as CafePerson[]) || [])
     setLedgerRows((lg as any[]) || [])
+    setItems((its as any[]) || [])
   }
   useEffect(() => { load() }, [])
+  useCafeRefresh('reports', load)
   if (err) return <Msg text={'خطا: ' + err} tone="err" />
 
   // بازه زمانی (مبنا: تهران)
@@ -74,14 +79,6 @@ export default function CafeReports(){
     'بهای تمام‌شده': fa(v.cost), 'سود (تومان)': fa(v.total - v.cost),
   }))
 
-  // نیاز به اقلام برای سود هر محصول
-  const [items, setItems] = useState<any[]>([])
-  useEffect(() => {
-    (async () => {
-      const { data } = await supabase.from('cafe_sale_items').select('sale_id,product_name,qty,unit_price,unit_cost').limit(5000)
-      setItems((data as any[]) || [])
-    })()
-  }, [])
   const saleIdsInRange = new Set(rs.map(s => s.id))
   const prodMap: Record<string, { qty: number; rev: number; cost: number }> = {}
   for (const it of items) {
@@ -137,38 +134,71 @@ export default function CafeReports(){
   }
   const cur = data[tab]
 
+  const rangeTotal = rs.reduce((s, x) => s + Number(x.total || 0), 0)
+  const rangeCost = rs.reduce((s, x) => s + Number(x.cost_total || 0), 0)
+  const rangeProfit = rangeTotal - rangeCost
+  const showKpis = tab === 'daily' || tab === 'monthly' || tab === 'product' || tab === 'expenses'
+
   if (loading && !sales.length && !products.length) return <Loading rows={4} />
 
   return (
-    <div style={{ marginTop: 14, display: 'grid', gap: 12 }}>
-      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-        {TABS.map(t => (
-          <button key={t.k} className={tab === t.k ? 'btn btn-primary btn-sm' : 'btn btn-ghost btn-sm'} onClick={() => setTab(t.k)}>{t.label}</button>
-        ))}
-        {tab !== 'stock' && tab !== 'debts' && (
-          <span style={{ marginInlineStart: 'auto', display: 'flex', gap: 6 }}>
-            {RANGES.map(r => (
-              <button key={r.k} className={range === r.k ? 'btn btn-primary btn-sm' : 'btn btn-ghost btn-sm'} onClick={() => setRange(r.k)}>{r.label}</button>
-            ))}
-          </span>
-        )}
+    <div className="rep-wrap">
+      <div className="card rep-toolbar">
+        <div className="rep-tabs" role="tablist" aria-label="نوع گزارش">
+          {TABS.map(t => (
+            <button key={t.k} type="button" role="tab" aria-selected={tab === t.k} className={'cafe-chip' + (tab === t.k ? ' on' : '')} onClick={() => setTab(t.k)}>{t.label}</button>
+          ))}
+        </div>
+        <div className="rep-toolbar-side">
+          {tab !== 'stock' && tab !== 'debts' && (
+            <div className="rep-ranges" role="group" aria-label="بازه زمانی">
+              {RANGES.map(r => (
+                <button key={r.k} type="button" className={'rep-range' + (range === r.k ? ' on' : '')} onClick={() => setRange(r.k)}>{r.label}</button>
+              ))}
+            </div>
+          )}
+          <button type="button" className="btn btn-primary btn-sm rep-export" onClick={() => exportExcel(cur.rows, cur.file)}>⬇️ خروجی Excel</button>
+        </div>
       </div>
 
-      <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-        <button className="btn btn-primary btn-sm" onClick={() => exportExcel(cur.rows, cur.file)}>⬇️ خروجی Excel</button>
-      </div>
+      {showKpis && (
+        <div className="rep-kpis">
+          <div className="card rep-kpi"><span>فروش کل</span><b>{fa(rangeTotal)} <small>تومان</small></b></div>
+          <div className="card rep-kpi ok"><span>سود</span><b>{fa(rangeProfit)} <small>تومان</small></b></div>
+          <div className="card rep-kpi"><span>بهای تمام‌شده</span><b>{fa(rangeCost)} <small>تومان</small></b></div>
+          <div className="card rep-kpi"><span>تعداد فروش</span><b>{fa(rs.length)} فروش</b></div>
+        </div>
+      )}
 
       {cur.rows.length === 0 ? <Empty text="داده‌ای در این بازه نیست." /> : (
-        <div className="card table-wrap" style={{ padding: 0 }}>
-          <table className="table">
-            <thead><tr>{Object.keys(cur.rows[0]).map(h => <th key={h}>{h}</th>)}</tr></thead>
-            <tbody>
-              {cur.rows.map((r, i) => (
-                <tr key={i}>{Object.keys(cur.rows[0]).map(h => <td key={h}>{r[h]}</td>)}</tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <>
+          <div className="card table-wrap rep-table-wrap" style={{ padding: 0 }}>
+            <table className="table">
+              <thead><tr>{Object.keys(cur.rows[0]).map(h => <th key={h}>{h}</th>)}</tr></thead>
+              <tbody>
+                {cur.rows.map((r, i) => (
+                  <tr key={i}>{Object.keys(cur.rows[0]).map(h => <td key={h}>{r[h]}</td>)}</tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="rep-cards">
+            {cur.rows.map((r, i) => {
+              const keys = Object.keys(cur.rows[0])
+              const [first, ...rest] = keys
+              return (
+                <div key={i} className="card rep-card">
+                  <div className="rep-card-title">{r[first]}</div>
+                  <div className="rep-card-grid">
+                    {rest.map(k => (
+                      <div key={k} className="rep-card-row"><span>{k}</span><b>{r[k]}</b></div>
+                    ))}
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </>
       )}
     </div>
   )

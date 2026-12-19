@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import { fa, faDT, TABLE_LABEL, ACTION_LABEL, LEDGER_LABEL, saleMethodLabel, salePersonLabel, type CafeSale, type CafeLedger, type CafeAudit } from '../../lib/cafe'
-import { Empty, Msg, Loading } from './ui'
+import { Empty, Msg, Loading, useCafeRefresh } from './ui'
 
 type Filter = 'all' | 'sales' | 'people' | 'audit'
 type HRow = { kind: 'sale' | 'person' | 'audit'; at: string; data: any }
@@ -56,6 +56,7 @@ export default function CafeHistory(){
   }, [q])
 
   const pages = Math.max(1, Math.ceil(total / PAGE))
+  useCafeRefresh('history', () => { load(filter, q, page) })
   const filterKey = (r: HRow) => r.kind === 'sale' ? 's' + r.data.id : r.kind === 'person' ? 'p' + r.data.id : 'a' + r.data.id
 
   const FILTERS: { k: Filter; label: string }[] = [
@@ -68,19 +69,24 @@ export default function CafeHistory(){
   if (loading && !rows.length) return <Loading rows={4} />
 
   return (
-    <div style={{ marginTop: 14, display: 'grid', gap: 11 }}>
+    <div className="hist-wrap">
       {err && <Msg text={'خطا: ' + err} tone="err" />}
 
       {/* فیلتر + جستجو */}
-      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-        {FILTERS.map(f => (
-          <button key={f.k} className={'hist-filter' + (filter === f.k ? ' on' : '')} onClick={() => { setFilter(f.k); setPage(0) }}>
-            {f.label}
-          </button>
-        ))}
-        <input className="input" placeholder="جستجو: نام شخص، محصول، مبلغ، ادمین…" value={q} onChange={e => setQ(e.target.value)} style={{ maxWidth: 260, padding: '7px 12px', fontSize: 12, borderRadius: 999, marginInlineStart: 'auto' }} />
+      <div className="card hist-toolbar">
+        <div className="card cafe-searchbar hist-search">
+          <span style={{ fontSize: 15 }}>🔍</span>
+          <input placeholder="جستجو: نام شخص، محصول، مبلغ، ادمین…" value={q} onChange={e => setQ(e.target.value)} />
+        </div>
+        <div className="hist-filters" role="tablist" aria-label="فیلتر تاریخچه">
+          {FILTERS.map(f => (
+            <button key={f.k} type="button" className={'hist-filter' + (filter === f.k ? ' on' : '')} onClick={() => { setFilter(f.k); setPage(0) }}>
+              {f.label}
+            </button>
+          ))}
+        </div>
       </div>
-      <div style={{ fontSize: 11, color: 'var(--muted)' }}>
+      <div className="hist-info">
         {fa(total)} مورد · جستجو و صفحه‌بندی سمت سرور انجام می‌شود — روی هر ردیف کلیک کنید تا جزئیات باز شود
       </div>
 
@@ -192,7 +198,7 @@ export default function CafeHistory(){
       )}
 
       {/* صفحه‌بندی */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+      <div className="hist-pager">
         <span style={{ fontSize: 11, color: 'var(--muted)' }}>صفحه {fa(page + 1)} از {fa(pages)}</span>
         <div style={{ display: 'flex', gap: 6 }}>
           <button className="btn btn-ghost btn-sm" disabled={page === 0 || loading} onClick={() => setPage(p => p - 1)} style={{ borderRadius: 999 }}>قبلی</button>

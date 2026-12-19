@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../contexts/AuthContext'
 import { fa, faDT, LEDGER_LABEL, saleMethodLabel, type CafePerson, type CafeLedger, type CafeSale, type CafeProduct } from '../../lib/cafe'
-import { Modal, Field, Msg, Empty, Loading, Confirm } from './ui'
+import { Modal, Field, Msg, Empty, Loading, Confirm, useCafeRefresh } from './ui'
 import SaleEditModal from './SaleEditModal'
 
 function initials(name: string): string {
@@ -39,6 +39,7 @@ export default function CafeAccounts(){
   const [entry, setEntry] = useState({ type: 'debt' as 'debt' | 'settle', amount: '', note: '' })
   const [settleMethod, setSettleMethod] = useState<'cash' | 'card'>('cash')
   const [kindFilter, setKindFilter] = useState<'all' | 'customer' | 'employee'>('all')
+  const [debtOnly, setDebtOnly] = useState(false)
   const [loading, setLoading] = useState(true)
   // سبد خرید سریع داخل پروفایل
   const [buyCart, setBuyCart] = useState<Record<string, BuyLine>>({})
@@ -73,6 +74,7 @@ export default function CafeAccounts(){
     }
   }
   useEffect(() => { load() }, [])
+  useCafeRefresh('accounts', load)
 
   const balanceOf = (id: string) => ledger.filter(l => l.person_id === id).reduce((s, l) => s + Number(l.amount), 0)
   const salesOf = (p: CafePerson) => sales.filter(s => s.person_id === p.id || (!!s.person_name && s.person_name.trim() === p.name.trim()))
@@ -198,7 +200,10 @@ export default function CafeAccounts(){
   const settleSum = Math.abs(detailRows.filter(l => l.type === 'settle').reduce((s, l) => s + Number(l.amount), 0))
   const filtered = people
     .filter(p => kindFilter === 'all' || (p.kind || 'customer') === kindFilter)
+    .filter(p => !debtOnly || balanceOf(p.id) > 0)
     .filter(p => !q || p.name.includes(q) || (p.phone || '').includes(q))
+  const debtorsCount = people.filter(p => balanceOf(p.id) > 0).length
+  const totalDebt = people.reduce((s, p) => { const b = balanceOf(p.id); return s + (b > 0 ? b : 0) }, 0)
 
   const segRow = (mode: PayMode, setMode: (m: PayMode) => void) => (
     <div className="cafe-seg">
@@ -211,42 +216,52 @@ export default function CafeAccounts(){
   if (loading && !people.length) return <Loading rows={4} />
 
   return (
-    <div style={{ marginTop: 14, display: 'grid', gap: 12 }}>
+    <div className="acc-wrap">
       {msg && <Msg text={msg.t} tone={msg.ok ? 'ok' : 'err'} />}
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-        <input className="input" placeholder="جستجو…" value={q} onChange={e => setQ(e.target.value)} style={{ maxWidth: 200, padding: '8px 12px', fontSize: 12.5, borderRadius: 999 }} />
-        <button className="btn btn-primary btn-sm" onClick={() => { setEditId(null); setForm({ name: '', phone: '', note: '', kind: 'customer' }); setOpenPerson(true) }}>+ شخص جدید</button>
-        <span style={{ marginInlineStart: 'auto', display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-          {([['all', 'همه'], ['customer', 'مشتریان'], ['employee', 'کارکنان']] as const).map(([k, label]) => (
-            <button key={k} className={kindFilter === k ? 'btn btn-primary btn-sm' : 'btn btn-ghost btn-sm'} onClick={() => setKindFilter(k)}>{label}</button>
-          ))}
-        </span>
+
+      <div className="acc-summary">
+        <div className="card acc-summary-card"><span>👥 اشخاص</span><b>{fa(people.length)}</b></div>
+        <div className="card acc-summary-card danger"><span>🔴 بدهکاران</span><b>{fa(debtorsCount)}</b></div>
+        <div className="card acc-summary-card"><span>💰 جمع بدهی</span><b>{fa(totalDebt)} <small>تومان</small></b></div>
       </div>
 
-      {filtered.length === 0 ? <Empty text="شخصی ثبت نشده." /> : (
-        <div style={{ display: 'grid', gap: 8 }}>
+      <div className="acc-toolbar">
+        <div className="card cafe-searchbar acc-search">
+          <span style={{ fontSize: 16 }}>🔍</span>
+          <input placeholder="جستجوی نام یا تلفن…" value={q} onChange={e => setQ(e.target.value)} />
+        </div>
+        <button className="btn btn-primary btn-sm acc-new" onClick={() => { setEditId(null); setForm({ name: '', phone: '', note: '', kind: 'customer' }); setOpenPerson(true) }}>+ شخص جدید</button>
+      </div>
+
+      <div className="cafe-chips acc-filters">
+        {([['all', 'همه'], ['customer', 'مشتریان'], ['employee', 'کارکنان']] as const).map(([k, label]) => (
+          <button key={k} type="button" className={'cafe-chip' + (kindFilter === k ? ' on' : '')} onClick={() => setKindFilter(k)}>{label}</button>
+        ))}
+        <button type="button" className={'cafe-chip' + (debtOnly ? ' on' : '')} onClick={() => setDebtOnly(v => !v)}>🔴 فقط بدهکاران {debtorsCount > 0 ? `(${fa(debtorsCount)})` : ''}</button>
+      </div>
+
+      {filtered.length === 0 ? <Empty text={people.length === 0 ? 'شخصی ثبت نشده.' : 'شخصی با این فیلتر پیدا نشد.'} /> : (
+        <div className="acc-list">
           {filtered.map(p => {
             const b = balanceOf(p.id)
             return (
-              <div key={p.id} className="card" style={{ padding: '11px 13px', opacity: p.is_active ? 1 : .55 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, cursor: 'pointer', flex: 1 }} onClick={() => openProfile(p)}>
-                    <span style={{ width: 42, height: 42, flexShrink: 0, borderRadius: 13, display: 'grid', placeItems: 'center', fontWeight: 950, fontSize: 14, background: 'color-mix(in srgb,var(--accent) 14%, transparent)', border: '1px solid color-mix(in srgb,var(--accent) 25%, transparent)', color: 'var(--accent)' }}>
-                      {initials(p.name)}
+              <div key={p.id} className="card acc-card" style={{ opacity: p.is_active ? 1 : .55 }}>
+                <button type="button" className="acc-person" onClick={() => openProfile(p)}>
+                  <span className="acc-avatar">{initials(p.name)}</span>
+                  <span className="acc-info">
+                    <span className="acc-name">{p.name}</span>
+                    <span className="acc-meta">
+                      <span className="badge" style={{ fontSize: 9.5 }}>{p.kind === 'employee' ? 'کارمند' : 'مشتری'}</span>
+                      {!p.is_active && <span className="badge" style={{ fontSize: 9.5, color: '#ffb84d' }}>غیرفعال</span>}
+                      {p.phone && <span dir="ltr">{p.phone}</span>}
                     </span>
-                    <div style={{ minWidth: 0 }}>
-                      <div style={{ fontWeight: 900, fontSize: 14.5, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.name}</div>
-                      <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 1 }}>
-                        <span className="badge" style={{ fontSize: 9.5 }}>{p.kind === 'employee' ? 'کارمند' : 'مشتری'}</span>
-                        {!p.is_active && <span className="badge" style={{ fontSize: 9.5, color: '#ffb84d' }}>غیرفعال</span>}
-                        {p.phone && <span dir="ltr" style={{ marginInlineStart: 6 }}>{p.phone}</span>}
-                      </div>
-                    </div>
-                  </div>
-                  <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-                    <span className="badge" style={{ fontSize: 12, fontWeight: 800, padding: '5px 11px', color: b > 0 ? '#ff6b7a' : b < 0 ? 'var(--accent)' : undefined }}>
-                      {b > 0 ? `بدهکار: ${fa(b)} ت` : b < 0 ? `بستانکار: ${fa(-b)} ت` : 'تسویه ✅'}
-                    </span>
+                  </span>
+                </button>
+                <div className="acc-side">
+                  <span className={'acc-balance' + (b > 0 ? ' debt' : b < 0 ? ' credit' : '')}>
+                    {b > 0 ? `بدهکار: ${fa(b)} ت` : b < 0 ? `بستانکار: ${fa(-b)} ت` : 'تسویه ✅'}
+                  </span>
+                  <div className="acc-actions">
                     <button className="btn btn-primary btn-sm" onClick={() => openProfile(p)}>پروفایل</button>
                     {isAdmin && (
                       <>
@@ -352,11 +367,11 @@ export default function CafeAccounts(){
                             <div style={{ fontWeight: 900, fontSize: 12.5 }}>{p?.name || 'محصول'}</div>
                             <div style={{ fontSize: 10, color: 'var(--muted)' }}>موجودی: {fa(p?.stock || 0)}</div>
                           </div>
-                          <button className="cafe-step" onClick={() => setBuyQty(id, r.qty - 1)}>−</button>
-                          <span style={{ fontWeight: 950, minWidth: 20, textAlign: 'center' }}>{fa(r.qty)}</span>
-                          <button className="cafe-step" onClick={() => setBuyQty(id, r.qty + 1)}>+</button>
-                          <input className="input" type="number" min={0} value={r.price} onChange={e => setBuyPrice(id, Number(e.target.value))} style={{ width: 72, minWidth: 0, flexShrink: 1, padding: '5px 8px', fontSize: 12 }} aria-label="قیمت واحد" />
-                          <span className="tot" style={{ fontWeight: 900, fontSize: 12.5, textAlign: 'left', color: 'var(--accent)' }}>{fa(r.qty * r.price)} ت</span>
+                          <button className="cafe-step qty-dec" onClick={() => setBuyQty(id, r.qty - 1)} aria-label="کم">−</button>
+                          <span className="qty-val">{fa(r.qty)}</span>
+                          <button className="cafe-step qty-inc" onClick={() => setBuyQty(id, r.qty + 1)} aria-label="زیاد">+</button>
+                          <input className="input qty-price" type="number" min={0} value={r.price} onChange={e => setBuyPrice(id, Number(e.target.value))} aria-label="قیمت واحد" />
+                          <span className="tot">{fa(r.qty * r.price)} ت</span>
                         </div>
                       )
                     })}

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import { fa, faDT, CASH_LABEL, type CafeCashMove, type CafePerson, type CafeDayClose, type CafeDashboardData } from '../../lib/cafe'
-import { Modal, Field, Msg, Empty, Stat, Loading } from './ui'
+import { Modal, Field, Msg, Empty, Loading, useCafeRefresh } from './ui'
 
 export default function CafeCashbox(){
   const [moves, setMoves] = useState<CafeCashMove[]>([])
@@ -34,6 +34,7 @@ export default function CafeCashbox(){
     if (d) setDash(d as CafeDashboardData)
   }
   useEffect(() => { load() }, [])
+  useCafeRefresh('cashbox', load)
 
   const submitMove = async () => {
     setBusy(true)
@@ -66,57 +67,117 @@ export default function CafeCashbox(){
     load()
   }
 
-  const moveColor = (m: CafeCashMove) => m.amount >= 0 ? 'var(--accent)' : '#ff6b7a'
+  const cashNow = dash?.cashOnly ?? dash?.cashbox ?? 0
+  const expectedCash = dash?.expectedCash ?? dash?.cashbox ?? 0
+  const openLabel = dash?.openingToday != null ? `افتتاحیه امروز: ${fa(dash.openingToday)} ت` : 'بدون افتتاحیه امروز'
 
   if (loading && !moves.length) return <Loading rows={4} />
 
   return (
-    <div style={{ marginTop: 14, display: 'grid', gap: 12 }}>
+    <div className="cash-wrap">
       {msg && <Msg text={msg.t} tone={msg.ok ? 'ok' : 'err'} />}
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(150px,1fr))', gap: 10 }}>
-        <Stat label="موجودی نقدی صندوق" value={fa(dash?.cashOnly ?? dash?.cashbox ?? 0) + ' ت'} bg="rgba(34,197,94,.07)" sub={dash?.openingToday != null ? `افتتاحیه امروز: ${fa(dash.openingToday)} ت` : 'بدون افتتاحیه امروز'} />
-        <Stat label="موجودی کارت‌خوان (کل)" value={fa(dash?.cardTotal || 0) + ' ت'} sub="تفکیک‌شده از نقدی" />
-        <Stat label="موجودی مورد انتظار امروز" value={fa(dash?.expectedCash ?? dash?.cashbox ?? 0) + ' ت'} sub="افتتاحیه + گردش نقدی امروز" />
-        <Stat label="هزینه امروز" value={fa(dash?.todayExpenses || 0) + ' ت'} color="#ffb84d" bg="rgba(245,166,35,.07)" />
-        <Stat label="سود امروز" value={fa(dash?.todayProfit || 0) + ' ت'} color="var(--accent)" />
-        <Stat label="فروش امروز" value={fa(dash?.todayIncome || 0) + ' ت'} sub={`${fa(dash?.todaySalesCount || 0)} فروش`} />
+      {/* خلاصه وضعیت صندوق */}
+      <div className="cash-stats">
+        <div className="card cash-kpi green">
+          <div className="cash-kpi-ic">💵</div>
+          <div className="cash-kpi-body">
+            <div className="cash-kpi-label">موجودی نقدی صندوق</div>
+            <div className="cash-kpi-val">{fa(cashNow)} <small>تومان</small></div>
+            <div className="cash-kpi-sub">{openLabel}</div>
+          </div>
+        </div>
+        <div className="card cash-kpi">
+          <div className="cash-kpi-ic">💳</div>
+          <div className="cash-kpi-body">
+            <div className="cash-kpi-label">موجودی کارت‌خوان (کل)</div>
+            <div className="cash-kpi-val">{fa(dash?.cardTotal || 0)} <small>تومان</small></div>
+            <div className="cash-kpi-sub">تفکیک‌شده از نقدی</div>
+          </div>
+        </div>
+        <div className="card cash-kpi">
+          <div className="cash-kpi-ic">🎯</div>
+          <div className="cash-kpi-body">
+            <div className="cash-kpi-label">موجودی مورد انتظار امروز</div>
+            <div className="cash-kpi-val">{fa(expectedCash)} <small>تومان</small></div>
+            <div className="cash-kpi-sub">افتتاحیه + گردش نقدی امروز</div>
+          </div>
+        </div>
+        <div className="card cash-kpi warn">
+          <div className="cash-kpi-ic">📤</div>
+          <div className="cash-kpi-body">
+            <div className="cash-kpi-label">هزینه امروز</div>
+            <div className="cash-kpi-val">{fa(dash?.todayExpenses || 0)} <small>تومان</small></div>
+          </div>
+        </div>
+        <div className="card cash-kpi green">
+          <div className="cash-kpi-ic">📈</div>
+          <div className="cash-kpi-body">
+            <div className="cash-kpi-label">سود امروز</div>
+            <div className="cash-kpi-val">{fa(dash?.todayProfit || 0)} <small>تومان</small></div>
+          </div>
+        </div>
+        <div className="card cash-kpi">
+          <div className="cash-kpi-ic">🛒</div>
+          <div className="cash-kpi-body">
+            <div className="cash-kpi-label">فروش امروز</div>
+            <div className="cash-kpi-val">{fa(dash?.todayIncome || 0)} <small>تومان</small></div>
+            <div className="cash-kpi-sub">{fa(dash?.todaySalesCount || 0)} فروش</div>
+          </div>
+        </div>
       </div>
 
-      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+      {/* اقدام‌های اصلی */}
+      <div className="cash-actions">
         {dash?.openingToday == null && (
-          <button className="btn btn-primary btn-sm" onClick={() => { setOpenForm({ opening: String(dash?.cashOnly ?? dash?.cashbox ?? 0), note: '' }); setOpenOpen(true) }}>🔓 افتتاح صندوق امروز</button>
+          <button
+            type="button"
+            className="cash-action primary"
+            onClick={() => { setOpenForm({ opening: String(cashNow), note: '' }); setOpenOpen(true) }}
+          >🔓 افتتاح صندوق امروز</button>
         )}
-        <button className="btn btn-ghost btn-sm" onClick={() => { setMove({ type: 'income', amount: '', note: '', personId: '', method: 'cash' }); setOpenMove(true) }}>+ دریافت وجه</button>
-        <button className="btn btn-ghost btn-sm" onClick={() => { setMove({ type: 'expense', amount: '', note: '', personId: '', method: 'cash' }); setOpenMove(true) }}>− پرداخت وجه</button>
-        <button className="btn btn-ghost btn-sm" style={{ color: '#ffb84d', borderColor: 'rgba(245,166,35,.3)' }} onClick={() => { setCloseResult(null); setCloseForm({ counted: String(dash?.expectedCash ?? dash?.cashbox ?? ''), note: '' }); setOpenClose(true) }}>🔒 بستن حساب روزانه</button>
+        <button
+          type="button"
+          className="cash-action"
+          onClick={() => { setMove({ type: 'income', amount: '', note: '', personId: '', method: 'cash' }); setOpenMove(true) }}
+        >➕ دریافت وجه</button>
+        <button
+          type="button"
+          className="cash-action"
+          onClick={() => { setMove({ type: 'expense', amount: '', note: '', personId: '', method: 'cash' }); setOpenMove(true) }}
+        >➖ پرداخت وجه</button>
+        <button
+          type="button"
+          className="cash-action warn"
+          onClick={() => { setCloseResult(null); setCloseForm({ counted: String(expectedCash || ''), note: '' }); setOpenClose(true) }}
+        >🔒 بستن حساب روزانه</button>
       </div>
 
-      {/* حرکات صندوق */}
+      {/* گردش صندوق */}
       <div>
-        <h3 style={{ fontWeight: 800, fontSize: 13, marginBottom: 8 }}>💵 گردش صندوق (۳۰ مورد اخیر)</h3>
+        <h3 className="cash-section-title">💵 گردش صندوق (۳۰ مورد اخیر)</h3>
         {moves.length === 0 ? <Empty text="گردشی ثبت نشده." /> : (
-          <div style={{ display: 'grid', gap: 8 }}>
+          <div className="cash-moves">
             {moves.map(m => (
-              <div key={m.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, background: 'rgba(255,255,255,.04)', border: '1px solid var(--line)', borderRadius: 10, padding: '9px 12px', flexWrap: 'wrap' }}>
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ fontSize: 12, fontWeight: 700 }}>
+              <div key={m.id} className="cash-move">
+                <div className="cash-move-info">
+                  <div className="cash-move-title">
                     {CASH_LABEL[m.type] || m.type}{m.method ? ` (${m.method === 'cash' ? 'نقدی' : m.method === 'card' ? 'کارت‌خوان' : 'نسیه'})` : ''}{m.note ? ` — ${m.note}` : ''}
                   </div>
-                  <div style={{ fontSize: 10, color: 'var(--muted)' }}>{faDT(m.created_at)} · {m.profiles?.username || '—'}</div>
+                  <div className="cash-move-meta">{faDT(m.created_at)} · {m.profiles?.username || '—'}</div>
                 </div>
-                <div style={{ fontWeight: 900, fontSize: 13, color: moveColor(m), flexShrink: 0 }}>{m.amount >= 0 ? '+' : ''}{fa(m.amount)} ت</div>
+                <div className={'cash-move-amount ' + (m.amount >= 0 ? 'pos' : 'neg')}>{m.amount >= 0 ? '+' : ''}{fa(m.amount)} ت</div>
               </div>
             ))}
           </div>
         )}
       </div>
 
-      {/* بسته‌های روزانه */}
+      {/* بسته‌های روزانه: جدول دسکتاپ + کارت موبایل */}
       {closes.length > 0 && (
         <div>
-          <h3 style={{ fontWeight: 800, fontSize: 13, marginBottom: 8 }}>📅 بستن حساب‌های قبلی</h3>
-          <div className="card table-wrap" style={{ padding: 0 }}>
+          <h3 className="cash-section-title">📅 بستن حساب‌های قبلی</h3>
+          <div className="card table-wrap cash-close-table" style={{ padding: 0 }}>
             <table className="table">
               <thead><tr><th>تاریخ</th><th>فروش کل</th><th>نقدی</th><th>کارت</th><th>نسیه</th><th>هزینه</th><th>سود</th><th>صندوق</th><th>اختلاف</th><th>بستن</th></tr></thead>
               <tbody>
@@ -132,6 +193,28 @@ export default function CafeCashbox(){
                 ))}
               </tbody>
             </table>
+          </div>
+          <div className="cash-close-cards">
+            {closes.map(c => (
+              <div key={c.id} className="card cash-close-card">
+                <div className="cash-close-head">
+                  <b>📅 {new Date(c.close_date).toLocaleDateString('fa-IR')}</b>
+                  <span className="badge" style={{ fontSize: 10.5, color: c.diff !== 0 ? '#ffb84d' : undefined }}>
+                    اختلاف: {fa(c.diff)} ت
+                  </span>
+                </div>
+                <div className="cash-close-grid">
+                  <div><span>فروش کل</span><b>{fa(c.sales_total)} ت</b></div>
+                  <div><span>سود</span><b style={{ color: 'var(--accent)' }}>{fa(c.profit)} ت</b></div>
+                  <div><span>نقدی</span><b>{fa(c.sales_cash)} ت</b></div>
+                  <div><span>کارت‌خوان</span><b>{fa(c.sales_card)} ت</b></div>
+                  <div><span>نسیه</span><b>{fa(c.sales_credit)} ت</b></div>
+                  <div><span>هزینه</span><b>{fa(c.expenses)} ت</b></div>
+                  <div><span>صندوق شمارش‌شده</span><b>{fa(c.counted_cash)} ت</b></div>
+                </div>
+                <div className="cash-close-foot">ثبت‌کننده: {c.profiles?.username || '—'}</div>
+              </div>
+            ))}
           </div>
         </div>
       )}
@@ -161,7 +244,7 @@ export default function CafeCashbox(){
           </Field>
         )}
         <Field label="یادداشت"><input className="input" value={move.note} onChange={e => setMove({ ...move, note: e.target.value })} /></Field>
-        <button className="btn btn-primary" disabled={busy} onClick={submitMove} style={{ width: '100%' }}>{busy ? '…' : 'ثبت'}</button>
+        <button className="btn btn-primary" disabled={busy} onClick={submitMove} style={{ width: '100%', minHeight: 46 }}>{busy ? '…' : 'ثبت'}</button>
       </Modal>
 
       {/* مودال بستن روز */}
@@ -181,18 +264,18 @@ export default function CafeCashbox(){
                 <span style={{ color: 'var(--muted)' }}>{k}</span><b>{fa(Number(v))} ت</b>
               </div>
             ))}
-            <button className="btn btn-primary btn-sm" onClick={() => setOpenClose(false)}>بستن</button>
+            <button className="btn btn-primary btn-sm" onClick={() => setOpenClose(false)} style={{ minHeight: 42 }}>بستن</button>
           </div>
         ) : (
           <>
             <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 10, lineHeight: 1.8 }}>
-              موجودی مورد انتظار سیستم (نقدی): <b style={{ color: 'var(--text)' }}>{fa(dash?.expectedCash ?? dash?.cashbox ?? 0)} تومان</b>
+              موجودی مورد انتظار سیستم (نقدی): <b style={{ color: 'var(--text)' }}>{fa(expectedCash)} تومان</b>
               {dash?.openingToday != null && <> · افتتاحیه امروز: {fa(dash.openingToday)} ت</>}
               <br/>مبلغ واقعی داخل صندوق (نقدی) را بشمارید و وارد کنید؛ اختلاف به‌صورت خودکار در صندوق ثبت می‌شود.
             </div>
             <Field label="وجه شمارش‌شده (تومان)"><input className="input" type="number" min={0} value={closeForm.counted} onChange={e => setCloseForm({ ...closeForm, counted: e.target.value })} /></Field>
             <Field label="یادداشت (اختیاری)"><input className="input" value={closeForm.note} onChange={e => setCloseForm({ ...closeForm, note: e.target.value })} /></Field>
-            <button className="btn btn-primary" disabled={busy} onClick={doClose} style={{ width: '100%' }}>{busy ? '…' : 'بستن حساب امروز'}</button>
+            <button className="btn btn-primary" disabled={busy} onClick={doClose} style={{ width: '100%', minHeight: 46 }}>{busy ? '…' : 'بستن حساب امروز'}</button>
           </>
         )}
       </Modal>
@@ -204,7 +287,7 @@ export default function CafeCashbox(){
         </div>
         <Field label="موجودی افتتاحیه (تومان)"><input className="input" type="number" min={0} value={openForm.opening} onChange={e => setOpenForm({ ...openForm, opening: e.target.value })} /></Field>
         <Field label="یادداشت (اختیاری)"><input className="input" value={openForm.note} onChange={e => setOpenForm({ ...openForm, note: e.target.value })} /></Field>
-        <button className="btn btn-primary" disabled={busy} onClick={doOpen} style={{ width: '100%' }}>{busy ? '…' : 'افتتاح صندوق امروز'}</button>
+        <button className="btn btn-primary" disabled={busy} onClick={doOpen} style={{ width: '100%', minHeight: 46 }}>{busy ? '…' : 'افتتاح صندوق امروز'}</button>
       </Modal>
     </div>
   )

@@ -1,5 +1,4 @@
-import { useEffect, useState } from 'react'
-import type { ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
 import { fa } from '../lib/cafe'
@@ -12,128 +11,229 @@ import CafeReports from '../components/cafe/CafeReports'
 import CafeHistory from '../components/cafe/CafeHistory'
 import { ErrorBoundary } from '../components/cafe/ui'
 
-/** بخش آکاردئونی مدیریت — محتوا فقط بعد از اولین باز شدن رندر می‌شود */
-function Section({ id, title, sub, icon, children, open, onToggle }:{
-  id:string; title:string; sub:string; icon:string; children:ReactNode; open:boolean; onToggle:(o:boolean)=>void
-}){
-  return (
-    <details id={id} className="card cafe-acc" onToggle={e => onToggle((e.target as HTMLDetailsElement).open)}>
-      <summary>
-        <span className="ic">{icon}</span>
-        <span>
-          <span style={{ display: 'block', fontWeight: 900, fontSize: 14.5 }}>{title}</span>
-          <span style={{ display: 'block', fontSize: 11, color: 'var(--muted)', fontWeight: 400, marginTop: 1 }}>{sub}</span>
-        </span>
-        <span className="chev">▾</span>
-      </summary>
-      <div className="body">
-        {open && <ErrorBoundary>{children}</ErrorBoundary>}
-      </div>
-    </details>
-  )
+type TabKey = 'pos' | 'daily' | 'accounts' | 'stock' | 'cashbox' | 'reports' | 'history'
+
+type TabDef = { key: TabKey; label: string; icon: string; admin?: boolean }
+
+const ALL_TABS: TabDef[] = [
+  { key: 'pos', label: 'فروش سریع', icon: '⚡' },
+  { key: 'daily', label: 'خریدهای روزانه', icon: '🧾' },
+  { key: 'accounts', label: 'حساب‌ها', icon: '👥' },
+  { key: 'stock', label: 'انبار و موجودی', icon: '📦' },
+  { key: 'cashbox', label: 'صندوق', icon: '💵', admin: true },
+  { key: 'reports', label: 'گزارش‌ها', icon: '📈', admin: true },
+  { key: 'history', label: 'تاریخچه', icon: '🕓', admin: true },
+]
+
+/** پشتیبانی از هش‌های قبلی صفحه (آکاردئون) و لینک مستقیم به هر تب */
+function parseTabHash(): TabKey | null {
+  if (typeof window === 'undefined') return null
+  const h = window.location.hash.replace(/^#/, '')
+  const map: Record<string, TabKey> = {
+    pos: 'pos', daily: 'daily', accounts: 'accounts', stock: 'stock', cashbox: 'cashbox', reports: 'reports', history: 'history',
+    'cafe-pos': 'pos',
+    'sec-daily': 'daily', 'sec-accounts': 'accounts', 'sec-stock': 'stock',
+    'sec-cashbox': 'cashbox', 'sec-reports': 'reports', 'sec-history': 'history',
+  }
+  return map[h] || null
 }
 
 export default function AdminCafe(){
-  const { isAdmin } = useAuth() as any
-  const [open, setOpen] = useState<Record<string, boolean>>({})
+  const { isAdmin, loading: authLoading } = useAuth() as any
+  const visibleTabs = useMemo(() => ALL_TABS.filter(t => !t.admin || isAdmin), [isAdmin])
+
+  const [tab, setTab] = useState<TabKey>(() => parseTabHash() || 'pos')
+  const [visited, setVisited] = useState<Set<TabKey>>(() => new Set<TabKey>([parseTabHash() || 'pos']))
   const [lowStock, setLowStock] = useState(0)
   const [noOpening, setNoOpening] = useState(false)
+  const tabsRef = useRef<HTMLDivElement | null>(null)
 
   const loadAlerts = async () => {
-    const { data: ps } = await supabase.from('cafe_products').select('stock,low_stock').eq('is_active', true)
-    setLowStock(((ps as any[]) || []).filter(p => p.stock <= p.low_stock).length)
-    if (isAdmin) {
-      const t = new Date()
-      const pad = (n: number) => String(n).padStart(2, '0')
-      const today = `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`
-      const { data: o } = await supabase.from('cafe_day_open').select('id').eq('open_date', today).maybeSingle()
-      setNoOpening(!o)
-    } else {
-      setNoOpening(false)
+    try {
+      const { data: ps } = await supabase.from('cafe_products').select('stock,low_stock').eq('is_active', true)
+      setLowStock(((ps as any[]) || []).filter(p => p.stock <= p.low_stock).length)
+      if (isAdmin) {
+        const t = new Date()
+        const pad = (n: number) => String(n).padStart(2, '0')
+        const today = `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`
+        const { data: o } = await supabase.from('cafe_day_open').select('id').eq('open_date', today).maybeSingle()
+        setNoOpening(!o)
+      } else {
+        setNoOpening(false)
+      }
+    } catch {
+      /* هشدارهای بالای صفحه نباید مانع کار شوند */
     }
   }
-  useEffect(() => { loadAlerts() }, [isAdmin])
+  useEffect(() => { if (authLoading) return; loadAlerts() }, [isAdmin, authLoading])
 
-  const toggle = (k: string, o: boolean) => setOpen(s => ({ ...s, [k]: o }))
+  // اگر تب ذخیره‌شده در هش برای این نقش مجاز نیست، به فروش سریع برگرد
+  // (تا وقتی نقش کاربر از سرور نرسیده صبر می‌کنیم تا لینک مستقیم تب‌های مدیریتی از دست نرود)
+  useEffect(() => {
+    if (authLoading) return
+    if (visibleTabs.some(t => t.key === tab)) return
+    setTab('pos')
+    setVisited(v => (v.has('pos') ? v : new Set(v).add('pos')))
+    try { window.history.replaceState(null, '', '#pos') } catch { /* ignore */ }
+  }, [authLoading, visibleTabs, tab])
 
-  const goTo = (key: string) => {
-    if (key === 'pos') {
-      document.getElementById('cafe-pos')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-      return
+  // تب فعال در نوار موبایل همیشه دیده شود
+  useEffect(() => {
+    const el = document.getElementById('cafe-tab-' + tab)
+    if (el && tabsRef.current && typeof el.scrollIntoView === 'function') {
+      el.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' })
     }
-    setOpen(s => ({ ...s, [key]: true }))
-    window.setTimeout(() => {
-      const el = document.getElementById('sec-' + key) as HTMLDetailsElement | null
-      if (el) el.open = true
-      el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-    }, 70)
+  }, [tab])
+
+  useEffect(() => {
+    const onHash = () => {
+      const k = parseTabHash()
+      if (!k || k === tab || !visibleTabs.some(t => t.key === k)) return
+      const already = visited.has(k)
+      setVisited(v => (v.has(k) ? v : new Set(v).add(k)))
+      setTab(k)
+      if (already) window.setTimeout(() => window.dispatchEvent(new CustomEvent('cafe:refresh', { detail: { topic: k } })), 60)
+    }
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
+  }, [tab, visited, visibleTabs])
+
+  const selectTab = (k: TabKey) => {
+    if (!visibleTabs.some(t => t.key === k) || k === tab) return
+    const already = visited.has(k)
+    setVisited(v => (v.has(k) ? v : new Set(v).add(k)))
+    setTab(k)
+    try { window.history.replaceState(null, '', '#' + k) } catch { /* ignore */ }
+    if (already) {
+      window.setTimeout(() => window.dispatchEvent(new CustomEvent('cafe:refresh', { detail: { topic: k } })), 60)
+    }
+    loadAlerts()
+  }
+
+  const refreshCurrent = () => {
+    loadAlerts()
+    window.dispatchEvent(new CustomEvent('cafe:refresh', { detail: { topic: tab } }))
+  }
+
+  const moveTab = (current: TabKey, dir: 1 | -1) => {
+    const idx = visibleTabs.findIndex(t => t.key === current)
+    if (idx < 0) return
+    const next = visibleTabs[(idx + dir + visibleTabs.length) % visibleTabs.length]
+    selectTab(next.key)
+    window.setTimeout(() => document.getElementById('cafe-tab-' + next.key)?.focus(), 0)
+  }
+
+  const renderPanel = (k: TabKey) => {
+    switch (k) {
+      case 'pos': return <CafeSales />
+      case 'daily': return <CafeDailyPurchases />
+      case 'accounts': return <CafeAccounts />
+      case 'stock': return <CafeInventory />
+      case 'cashbox': return <CafeCashbox />
+      case 'reports': return <CafeReports />
+      case 'history': return <CafeHistory />
+    }
   }
 
   const todayFa = new Date().toLocaleDateString('fa-IR', { weekday: 'long', day: 'numeric', month: 'long' })
 
   return (
-    <div className="container" style={{ padding: '18px 14px 30px', display: 'grid', gap: 13 }}>
-      {/* هدر + هشدارها */}
-      <div className="cafe-hero cafe-fade">
-        <div style={{ minWidth: 0 }}>
-          <div className="cafe-hero-title">🍔 حساب‌ها و بوفه</div>
-          <div className="cafe-hero-sub">{todayFa} · فروش سریع بالا، مدیریت پایین صفحه</div>
+    <div className="container cafe-shell cafe-fade">
+      {/* هدر فشرده + هشدارها */}
+      <header className="cafe-hero">
+        <div className="cafe-hero-main">
+          <span className="cafe-hero-logo" aria-hidden="true">🍔</span>
+          <div style={{ minWidth: 0 }}>
+            <h1 className="cafe-hero-title">بوفه و فروشگاه</h1>
+            <div className="cafe-hero-sub">{todayFa} · فروش سریع، خریدهای روزانه، حساب‌ها و انبار در یک نگاه</div>
+          </div>
         </div>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <div className="cafe-hero-side">
           {lowStock > 0 && (
-            <button className="cafe-action" style={{ color: '#ffb84d', borderColor: 'rgba(245,166,35,.4)', background: 'rgba(245,166,35,.08)' }} onClick={() => goTo('stock')}>
-              ⚠️ کمبود موجودی: {fa(lowStock)} محصول
+            <button
+              type="button"
+              className="cafe-alert warn"
+              title={`${fa(lowStock)} محصول به حد هشدار موجودی رسیده‌اند`}
+              onClick={() => selectTab('stock')}
+            >
+              ⚠️ کمبود {fa(lowStock)} کالا
             </button>
           )}
           {isAdmin && noOpening && (
-            <button className="cafe-action" style={{ color: '#ff6b7a', borderColor: 'rgba(255,60,90,.4)', background: 'rgba(255,60,90,.08)' }} onClick={() => goTo('cashbox')}>
-              🔓 صندوق امروز افتتاح نشده
+            <button
+              type="button"
+              className="cafe-alert danger"
+              title="صندوق امروز هنوز افتتاح نشده است"
+              onClick={() => selectTab('cashbox')}
+            >
+              🔓 صندوق باز نشده
             </button>
           )}
+          <button
+            type="button"
+            className="cafe-icon-btn"
+            onClick={refreshCurrent}
+            title="بروزرسانی این بخش"
+            aria-label="بروزرسانی این بخش"
+          >↻</button>
         </div>
-      </div>
+      </header>
 
-      {/* اکشن‌های سریع */}
-      <div className="cafe-actions cafe-fade" style={{ animationDelay: '.1s' }}>
-        <button className="cafe-action primary" onClick={() => goTo('pos')}>⚡ فروش سریع</button>
-        <button className="cafe-action" onClick={() => goTo('stock')}>📦 انبار</button>
-        <button className="cafe-action" onClick={() => goTo('accounts')}>👥 حساب‌ها</button>
-        <button className="cafe-action" onClick={() => goTo('daily')}>🧾 خریدهای روزانه</button>
-        {isAdmin && <button className="cafe-action" onClick={() => goTo('cashbox')}>💵 صندوق</button>}
-        {isAdmin && <button className="cafe-action" onClick={() => goTo('reports')}>📈 گزارش‌ها</button>}
-        {isAdmin && <button className="cafe-action" onClick={() => goTo('history')}>🕓 تاریخچه</button>}
-      </div>
+      {/* ناوبری تب‌ها — چسبان و افقی روی موبایل */}
+      <nav className="cafe-tabs-wrap" aria-label="بخش‌های بوفه">
+        <div className="cafe-tabs" role="tablist" aria-label="بخش‌های بوفه" ref={tabsRef}>
+          {visibleTabs.map(t => {
+            const active = tab === t.key
+            const badge = t.key === 'stock' && lowStock > 0
+              ? <span className="cafe-tab-badge warn">{fa(lowStock)}</span>
+              : t.key === 'cashbox' && isAdmin && noOpening
+                ? <span className="cafe-tab-badge danger">!</span>
+                : null
+            return (
+              <button
+                key={t.key}
+                type="button"
+                role="tab"
+                id={'cafe-tab-' + t.key}
+                aria-selected={active}
+                aria-controls={'cafe-panel-' + t.key}
+                tabIndex={active ? 0 : -1}
+                className={'cafe-tab' + (active ? ' active' : '')}
+                onClick={() => selectTab(t.key)}
+                onKeyDown={e => {
+                  if (e.key === 'ArrowLeft') { e.preventDefault(); moveTab(t.key, 1) }
+                  else if (e.key === 'ArrowRight') { e.preventDefault(); moveTab(t.key, -1) }
+                  else if (e.key === 'Home') { e.preventDefault(); selectTab(visibleTabs[0].key) }
+                  else if (e.key === 'End') { e.preventDefault(); selectTab(visibleTabs[visibleTabs.length - 1].key) }
+                }}
+              >
+                <span className="cafe-tab-ic" aria-hidden="true">{t.icon}</span>
+                <span className="cafe-tab-label">{t.label}</span>
+                {badge}
+              </button>
+            )
+          })}
+        </div>
+      </nav>
 
-      {/* فروش سریع */}
-      <div id="cafe-pos" style={{ scrollMarginTop: 'calc(var(--nav-h) + 12px)' }}>
-        <ErrorBoundary><CafeSales /></ErrorBoundary>
-      </div>
-
-      {/* مدیریت — آکاردئونی */}
-      <div style={{ display: 'grid', gap: 10, marginTop: 2 }}>
-        <Section id="sec-stock" title="انبار و موجودی" sub="محصولات، ورود کالا، تعدیل و هشدار کمبود" icon="📦" open={!!open.stock} onToggle={o => toggle('stock', o)}>
-          <CafeInventory />
-        </Section>
-        <Section id="sec-accounts" title="حساب مشتریان و کارکنان" sub="بدهی، تسویه و گردش حساب هر شخص" icon="👥" open={!!open.accounts} onToggle={o => toggle('accounts', o)}>
-          <CafeAccounts />
-        </Section>
-        <Section id="sec-daily" title="خریدهای روزانه مشتریان" sub="خرید هر مشتری در روز، وضعیت پرداخت، ویرایش اقلام و جمع روزانه" icon="🧾" open={!!open.daily} onToggle={o => toggle('daily', o)}>
-          <CafeDailyPurchases />
-        </Section>
-        {isAdmin && (
-          <>
-            <Section id="sec-cashbox" title="صندوق و بستن روز" sub="افتتاح صندوق، دریافت و پرداخت، بستن حساب روزانه" icon="💵" open={!!open.cashbox} onToggle={o => toggle('cashbox', o)}>
-              <CafeCashbox />
-            </Section>
-            <Section id="sec-reports" title="گزارش‌ها و خروجی اکسل" sub="فروش روزانه و ماهانه، سود محصولات، هزینه و بدهی" icon="📈" open={!!open.reports} onToggle={o => toggle('reports', o)}>
-              <CafeReports />
-            </Section>
-            <Section id="sec-history" title="تاریخچه و تراکنش‌ها" sub="فروش‌ها، بدهی و تسویه اشخاص و همه تغییرات سیستم" icon="🕓" open={!!open.history} onToggle={o => toggle('history', o)}>
-              <CafeHistory />
-            </Section>
-          </>
-        )}
-      </div>
+      {/* پنل‌ها: هر بخش بعد از اولین باز شدن در حافظه می‌ماند تا وضعیتش از دست نرود */}
+      <main className="cafe-panels">
+        {visibleTabs.map(t => {
+          if (!visited.has(t.key)) return null
+          return (
+            <section
+              key={t.key}
+              id={'cafe-panel-' + t.key}
+              role="tabpanel"
+              aria-labelledby={'cafe-tab-' + t.key}
+              className="cafe-panel"
+              hidden={tab !== t.key}
+            >
+              <ErrorBoundary>{renderPanel(t.key)}</ErrorBoundary>
+            </section>
+          )
+        })}
+      </main>
     </div>
   )
 }

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import { fa, faDT, saleMethodLabel, salePersonLabel, type CafeProduct, type CafePerson, type CafeSale } from '../../lib/cafe'
-import { Field, Msg, Empty, Modal, Loading } from './ui'
+import { Field, Msg, Empty, Modal, Loading, useCafeRefresh } from './ui'
 import SaleEditModal from './SaleEditModal'
 
 type CartRow = { qty: number; price: number }
@@ -81,6 +81,7 @@ export default function CafeSales(){
   const [cancelBusy, setCancelBusy] = useState(false)
   const [editSale, setEditSale] = useState<CafeSale | null>(null)
   const [receipt, setReceipt] = useState<Receipt | null>(null)
+  const [cartOpen, setCartOpen] = useState(false)
   // فیلتر فروش‌های اخیر
   const [fQ, setFQ] = useState('')
   const [fMethod, setFMethod] = useState<'all' | 'cash' | 'card' | 'credit'>('all')
@@ -107,6 +108,7 @@ export default function CafeSales(){
     }
   }
   useEffect(() => { load(limit) }, [limit])
+  useCafeRefresh('pos', () => load(limit))
 
   const cats = useMemo(() => ['همه', ...Array.from(new Set(products.map(p => p.category)))], [products])
   const filtered = products.filter(p =>
@@ -121,6 +123,24 @@ export default function CafeSales(){
   const paidSum = pay.cash + pay.card + pay.credit
   const remainder = payable - paidSum
   const filteredProducts = q ? products.filter(p => p.name.includes(q) || p.category.includes(q)) : products
+
+  // شیت سبد در موبایل: قفل اسکرول صفحه و بستن با Esc
+  useEffect(() => {
+    if (!cartOpen) return
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setCartOpen(false) }
+    window.addEventListener('keydown', onKey)
+    return () => {
+      document.body.style.overflow = prev
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [cartOpen])
+
+  // اگر سبد خالی شد، شیت موبایل بسته شود
+  useEffect(() => {
+    if (cartCount === 0 && cartOpen) setCartOpen(false)
+  }, [cartCount, cartOpen])
 
   /** تخفیف درصدی سریع */
   const setPercent = (pct: number) => setDiscount(String(Math.floor(subtotal * pct / 100)))
@@ -195,7 +215,7 @@ export default function CafeSales(){
       person: manualName || people.find(p => p.id === (pid || ''))?.name || '',
     }
     setCart({}); setNote(''); setDiscount(''); setPersonId(''); setPersonName(''); setPersonPhone(''); setAutoRegister(false)
-    setManual({ cash: '', card: '', credit: '' }); setPayMode('cash')
+    setManual({ cash: '', card: '', credit: '' }); setPayMode('cash'); setCartOpen(false)
     setMsg({ t: '✅ فروش ثبت شد', ok: true })
     setReceipt(r)
     load(limit)
@@ -242,10 +262,10 @@ export default function CafeSales(){
   )
 
   return (
-    <div style={{ display: 'grid', gap: 14 }}>
+    <div className="cafe-sales">
       {msg && <Msg text={msg.t} tone={msg.ok ? 'ok' : 'err'} />}
 
-      <div className="card" style={{ padding: 14 }}>
+      <div className="card" style={{ padding: 12 }}>
       <div className="cafe-pos">
         {/* ── کاتالوگ محصولات ── */}
         <section className="cafe-catalog">
@@ -287,15 +307,22 @@ export default function CafeSales(){
         </section>
 
         {/* ── سبد + پرداخت ── */}
-        <aside id="cafe-cart-box" className="card cafe-cart" style={{ padding: 16 }}>
+        <div
+          className={'cafe-cart-backdrop' + (cartOpen ? ' open' : '')}
+          onClick={() => setCartOpen(false)}
+          aria-hidden="true"
+        />
+        <aside id="cafe-cart-box" className={'card cafe-cart' + (cartOpen ? ' open' : '')}>
           <div className="cafe-cart-head">
             <span style={{ fontSize: 18 }}>🛒</span>
-            <h3 style={{ fontWeight: 950, fontSize: 15, flex: 1 }}>سبد فروش</h3>
+            <h3>سبد فروش</h3>
             {cartCount > 0 && (
               <button className="btn btn-ghost btn-sm" style={{ color: '#ff6b7a' }} onClick={() => { setCart({}); setDiscount('') }}>پاک‌کردن</button>
             )}
+            <button type="button" className="cafe-cart-close" onClick={() => setCartOpen(false)} aria-label="بستن سبد">✕</button>
           </div>
 
+          <div className="cafe-cart-scroll">
           {Object.keys(cart).length === 0 ? (
             <div style={{ textAlign: 'center', padding: '22px 8px', color: 'var(--muted)', fontSize: 12.5, lineHeight: 2 }}>
               <div style={{ fontSize: 34 }}>🧺</div>
@@ -311,11 +338,11 @@ export default function CafeSales(){
                       <div style={{ fontWeight: 900, fontSize: 12.5 }}>{p?.name || 'محصول'}</div>
                       <div style={{ fontSize: 10, color: 'var(--muted)' }}>موجودی: {fa(p?.stock || 0)}</div>
                     </div>
-                    <button className="cafe-step" onClick={() => setQty(id, r.qty - 1)} aria-label="کم">−</button>
-                    <span style={{ fontWeight: 950, minWidth: 20, textAlign: 'center' }}>{fa(r.qty)}</span>
-                    <button className="cafe-step" onClick={() => setQty(id, r.qty + 1)} aria-label="زیاد">+</button>
-                    <input className="input" type="number" min={0} value={r.price} onChange={e => setPrice(id, Number(e.target.value))} style={{ width: 72, minWidth: 0, flexShrink: 1, padding: '5px 8px', fontSize: 12 }} aria-label="قیمت واحد" />
-                    <span className="tot" style={{ fontWeight: 900, fontSize: 12.5, textAlign: 'left', color: 'var(--accent)' }}>{fa(r.qty * r.price)} ت</span>
+                    <button className="cafe-step qty-dec" onClick={() => setQty(id, r.qty - 1)} aria-label="کم">−</button>
+                    <span className="qty-val">{fa(r.qty)}</span>
+                    <button className="cafe-step qty-inc" onClick={() => setQty(id, r.qty + 1)} aria-label="زیاد">+</button>
+                    <input className="input qty-price" type="number" min={0} value={r.price} onChange={e => setPrice(id, Number(e.target.value))} aria-label="قیمت واحد" />
+                    <span className="tot">{fa(r.qty * r.price)} ت</span>
                   </div>
                 )
               })}
@@ -332,7 +359,7 @@ export default function CafeSales(){
           {subtotal > 0 && (
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 4 }}>
               {[10, 20, 50].map(pct => (
-                <button key={pct} className="cafe-chip" style={{ minHeight: 30, padding: '4px 10px', fontSize: 11 }} onClick={() => setPercent(pct)}>{fa(pct)}٪</button>
+                <button key={pct} className="cafe-chip cafe-chip-sm" onClick={() => setPercent(pct)}>{fa(pct)}٪</button>
               ))}
             </div>
           )}
@@ -408,6 +435,10 @@ export default function CafeSales(){
             )}
           </div>
 
+          <div style={{ height: 6 }} />
+          </div>
+
+          <div className="cafe-cart-foot">
           <div className="cafe-total">
             <div>
               <div style={{ fontSize: 11, color: 'var(--muted)' }}>
@@ -421,22 +452,23 @@ export default function CafeSales(){
           <button className="btn btn-primary cafe-submit" disabled={busy || cartCount === 0} onClick={submit}>
             {busy ? '…' : cartCount === 0 ? 'سبد خالی است' : 'ثبت فروش'}
           </button>
+          </div>
         </aside>
       </div>
       </div>
 
       {/* ── فروش‌های اخیر ── */}
-      <div>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 8 }}>
-          <h3 style={{ fontWeight: 900, fontSize: 14 }}>📋 فروش‌های اخیر</h3>
-          <input className="input" placeholder="جستجو: مشتری، محصول، ادمین…" value={fQ} onChange={e => setFQ(e.target.value)} style={{ maxWidth: 210, padding: '6px 12px', fontSize: 12, borderRadius: 999, marginInlineStart: 'auto' }} />
+      <section className="cafe-recent">
+        <div className="cafe-recent-head">
+          <h3>📋 فروش‌های اخیر</h3>
+          <input className="input cafe-recent-search" placeholder="جستجو: مشتری، محصول، ادمین…" value={fQ} onChange={e => setFQ(e.target.value)} />
         </div>
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
-          <button className={'cafe-chip' + (fMethod === 'all' ? ' on' : '')} style={{ minHeight: 32, padding: '4px 12px', fontSize: 11.5 }} onClick={() => setFMethod('all')}>همه</button>
-          <button className={'cafe-chip' + (fMethod === 'cash' ? ' on' : '')} style={{ minHeight: 32, padding: '4px 12px', fontSize: 11.5 }} onClick={() => setFMethod('cash')}>نقدی</button>
-          <button className={'cafe-chip' + (fMethod === 'card' ? ' on' : '')} style={{ minHeight: 32, padding: '4px 12px', fontSize: 11.5 }} onClick={() => setFMethod('card')}>کارت‌خوان</button>
-          <button className={'cafe-chip' + (fMethod === 'credit' ? ' on' : '')} style={{ minHeight: 32, padding: '4px 12px', fontSize: 11.5 }} onClick={() => setFMethod('credit')}>نسیه</button>
-          <button className={'cafe-chip' + (fToday ? ' on' : '')} style={{ minHeight: 32, padding: '4px 12px', fontSize: 11.5 }} onClick={() => setFToday(v => !v)}>فقط امروز</button>
+        <div className="cafe-recent-filters">
+          <button className={'cafe-chip cafe-chip-sm' + (fMethod === 'all' ? ' on' : '')} onClick={() => setFMethod('all')}>همه</button>
+          <button className={'cafe-chip cafe-chip-sm' + (fMethod === 'cash' ? ' on' : '')} onClick={() => setFMethod('cash')}>نقدی</button>
+          <button className={'cafe-chip cafe-chip-sm' + (fMethod === 'card' ? ' on' : '')} onClick={() => setFMethod('card')}>کارت‌خوان</button>
+          <button className={'cafe-chip cafe-chip-sm' + (fMethod === 'credit' ? ' on' : '')} onClick={() => setFMethod('credit')}>نسیه</button>
+          <button className={'cafe-chip cafe-chip-sm' + (fToday ? ' on' : '')} onClick={() => setFToday(v => !v)}>فقط امروز</button>
         </div>
         {sales.length === 0 ? <Empty text="فروشی ثبت نشده." /> : shownSales.length === 0 ? <Empty text="با این فیلترها فروشی نیست." /> : (
           <>
@@ -445,32 +477,32 @@ export default function CafeSales(){
                 const cancelled = s.status === 'cancelled'
                 const pl = salePersonLabel(s)
                 return (
-                  <div key={s.id} className="cafe-sale-row" style={{ opacity: cancelled ? .6 : 1 }}>
-                    <div onClick={() => setExpanded(expanded === s.id ? null : s.id)} style={{ cursor: 'pointer', minWidth: 0, flex: 1 }}>
+                  <div key={s.id} className={'cafe-sale-row' + (cancelled ? ' cancelled' : '')}>
+                    <div className="cafe-sale-main" onClick={() => setExpanded(expanded === s.id ? null : s.id)}>
                       {pl ? (
-                        <div style={{ fontSize: 17, fontWeight: 950, lineHeight: 1.5 }}>👤 {pl}</div>
+                        <div className="cafe-sale-person">👤 {pl}</div>
                       ) : (
-                        <div style={{ fontSize: 12, fontWeight: 800, color: 'var(--muted)' }}>بدون نام مشتری</div>
+                        <div className="cafe-sale-noperson">بدون نام مشتری</div>
                       )}
-                      <div style={{ fontSize: 13, marginTop: 2 }}>
+                      <div className="cafe-sale-amount">
                         <b>{fa(s.total)} ت</b> <span className="badge" style={{ fontSize: 10 }}>{saleMethodLabel(s)}</span>
                         {Number(s.discount) > 0 && <span style={{ color: '#ffb84d', fontSize: 11 }}> · تخفیف {fa(s.discount)} ت</span>}
                         {cancelled && <span className="badge" style={{ fontSize: 10, color: '#ff6b7a' }}>لغوشده</span>}
                       </div>
-                      <div style={{ fontSize: 10.5, color: 'var(--muted)', marginTop: 2 }}>
+                      <div className="cafe-sale-meta">
                         {faDT(s.created_at)} · ادمین: {s.profiles?.username || '—'}{s.note ? ` · ${s.note}` : ''}{cancelled && s.cancel_reason ? ` · دلیل لغو: ${s.cancel_reason}` : ''}
                       </div>
                     </div>
-                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    <div className="cafe-sale-actions">
                       <button className="btn btn-ghost btn-sm" onClick={() => setExpanded(expanded === s.id ? null : s.id)}>جزئیات</button>
                       <button className="btn btn-ghost btn-sm" onClick={() => saleReceipt(s)}>رسید</button>
                       {!cancelled && <button className="btn btn-primary btn-sm" onClick={() => setEditSale(s)}>ویرایش</button>}
                       {!cancelled && <button className="btn btn-ghost btn-sm" onClick={() => { setCancelSale(s); setCancelReason('') }} style={{ color: '#ff6b7a' }}>لغو</button>}
                     </div>
                     {expanded === s.id && (
-                      <div style={{ flexBasis: '100%', borderTop: '1px solid var(--line)', paddingTop: 8, display: 'grid', gap: 4 }}>
+                      <div className="cafe-sale-detail">
                         {((s as any).cafe_sale_items || []).map((it: any) => (
-                          <div key={it.id} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5 }}>
+                          <div key={it.id} className="cafe-sale-detail-row">
                             <span>{it.product_name} × {fa(it.qty)}</span>
                             <span>{fa(it.qty * it.unit_price)} ت</span>
                           </div>
@@ -489,13 +521,16 @@ export default function CafeSales(){
             )}
           </>
         )}
-      </div>
+      </section>
 
       {/* نوار ثابت سبد در موبایل/تبلت */}
       {cartCount > 0 && (
         <div className="cafe-mobilebar">
-          <span>🛒 {fa(cartCount)} قلم · <b style={{ color: 'var(--accent)' }}>{fa(payable)} ت</b></span>
-          <button onClick={() => document.getElementById('cafe-cart-box')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>مشاهده سبد و پرداخت</button>
+          <div className="cafe-mobilebar-info">
+            <span>🛒 {fa(cartCount)} قلم در سبد</span>
+            <b>{fa(payable)} ت</b>
+          </div>
+          <button type="button" onClick={() => setCartOpen(true)}>مشاهده و پرداخت</button>
         </div>
       )}
 
