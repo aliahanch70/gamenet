@@ -141,6 +141,22 @@ function QuickSale({ products, people, autoRegister, notify, onDone }: {
   const [note, setNote] = useState('')
   const [preview, setPreview] = useState<SalePreview | null>(null)
   const [busy, setBusy] = useState(false)
+  const personBoxRef = useRef<HTMLDivElement>(null)
+
+  // بستن لیست مشتریان با کلیک بیرون یا فشردن Escape
+  useEffect(() => {
+    if (!personOpen) return
+    const onDown = (e: MouseEvent) => {
+      if (personBoxRef.current && !personBoxRef.current.contains(e.target as Node)) setPersonOpen(false)
+    }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setPersonOpen(false) }
+    document.addEventListener('mousedown', onDown)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [personOpen])
 
   const available = useMemo(() => products.filter(p => p.is_active && p.stock > 0), [products])
   const subtotal = Object.entries(cart).reduce((s, [, r]) => s + r.qty * r.price, 0)
@@ -258,7 +274,7 @@ function QuickSale({ products, people, autoRegister, notify, onDone }: {
         </div>
       )}
 
-      <div className="ict-field ict-ac">
+      <div className="ict-field ict-ac" ref={personBoxRef}>
         <label>مشتری (جستجوی حساب­ها و بوفه)</label>
         <input className="ict-input" value={personText} onFocus={() => setPersonOpen(true)}
           onChange={e => onPersonText(e.target.value)} placeholder="نام یا تلفن — اختیاری" />
