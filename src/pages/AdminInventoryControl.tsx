@@ -56,14 +56,15 @@ type IctSettings = {
   kpiActive: boolean; kpiLow: boolean; kpiOut: boolean; kpiVerified: boolean
   kpiDisc: boolean; kpiSessions: boolean; kpiInventoryValue: boolean; kpiSalesValue: boolean
   hideOutOfStock: boolean; showQuickSale: boolean; showRecentSales: boolean
-  showBottomNav: boolean; inventoryPrice: 'buy' | 'sell'; salesPeriod: 'today' | 'month'
+  showBottomNav: boolean; autoRegisterPerson: boolean
+  inventoryPrice: 'buy' | 'sell'; salesPeriod: 'today' | 'month'
 }
 type DashStats = { todayIncome?: number; monthIncome?: number; inventoryValue?: number }
 type CartLine = { qty: number; price: number }
 type SalePreview = {
   key: string; items: { product_id: string; name: string; qty: number; price: number }[]
   subtotal: number; discount: number; total: number
-  mode: PayMode; person: string; personId: string | null
+  mode: PayMode; person: string; personId: string | null; newPerson: boolean
 }
 
 const SETTINGS_KEY = 'ict_settings_v1'
@@ -72,7 +73,8 @@ const DEFAULT_SETTINGS: IctSettings = {
   kpiActive: true, kpiLow: true, kpiOut: true, kpiVerified: true,
   kpiDisc: true, kpiSessions: true, kpiInventoryValue: true, kpiSalesValue: true,
   hideOutOfStock: true, showQuickSale: true, showRecentSales: true,
-  showBottomNav: true, inventoryPrice: 'buy', salesPeriod: 'today',
+  showBottomNav: true, autoRegisterPerson: true,
+  inventoryPrice: 'buy', salesPeriod: 'today',
 }
 function loadSettings(): IctSettings {
   try {
@@ -124,8 +126,8 @@ function SettingRow({ label, sub, checked, onChange }: {
 }
 
 /* ── فروش سریع (چندمحصولی + پیش­فاکتور) ────────────────────────────── */
-function QuickSale({ products, people, notify, onDone }: {
-  products: Product[]; people: IctPerson[]
+function QuickSale({ products, people, autoRegister, notify, onDone }: {
+  products: Product[]; people: IctPerson[]; autoRegister: boolean
   notify: (t: string, tone?: Toast['tone']) => void; onDone: () => void
 }) {
   const [cart, setCart] = useState<Record<string, CartLine>>({})
@@ -183,12 +185,28 @@ function QuickSale({ products, people, notify, onDone }: {
     const items = Object.entries(cart).map(([product_id, r]) => ({
       product_id, name: products.find(p => p.id === product_id)?.name || 'محصول', qty: r.qty, price: r.price,
     }))
-    setPreview({ key: newKey(), items, subtotal, discount: disc, total, mode, person: personText.trim(), personId: personId || null })
+    const name = personText.trim()
+    const matched = name ? people.find(p => p.name.trim().toLowerCase() === name.toLowerCase()) : null
+    const pid = personId || matched?.id || null
+    setPreview({
+      key: newKey(), items, subtotal, discount: disc, total, mode,
+      person: name, personId: pid, newPerson: autoRegister && !!name && !pid,
+    })
   }
 
   const confirmSale = async () => {
     if (!preview || busy) return
     setBusy(true)
+    // مشتری جدید: قبل از ثبت فروش در «حساب‌ها و بوفه» ایجاد می‌شود
+    let pid = preview.personId
+    if (preview.newPerson && preview.person) {
+      const { data: newId, error: pErr } = await supabase.rpc('cafe_person_save', {
+        p_id: null, p_name: preview.person, p_phone: null, p_note: null,
+        p_is_active: true, p_kind: 'customer',
+      })
+      if (pErr) { setBusy(false); notify(pErr.message, 'bad'); return }
+      pid = newId as string
+    }
     const { error } = await supabase.rpc('ict_record_sale', {
       p_items: preview.items.map(i => ({ product_id: i.product_id, qty: i.qty, unit_price: i.price })),
       p_payments: {
@@ -197,15 +215,15 @@ function QuickSale({ products, people, notify, onDone }: {
         credit: preview.mode === 'credit' ? preview.total : 0,
       },
       p_key: preview.key,
-      p_person_id: preview.personId,
-      p_person_name: preview.personId ? null : (preview.person || null),
+      p_person_id: pid,
+      p_person_name: pid ? null : (preview.person || null),
       p_note: note.trim() || 'ثبت از ترمینال کنترل موجودی',
       p_discount: preview.discount,
     })
     setBusy(false)
     if (error) { notify(error.message, 'bad'); return }
     setCart({}); setPersonText(''); setPersonId(''); setNote(''); setDiscount(''); setMode('cash'); setPreview(null)
-    notify(`فروش ${fa(count)} قلم ثبت شد`, 'ok')
+    notify(preview.newPerson ? `فروش ثبت شد و «${preview.person}» به حساب­ها اضافه شد` : `فروش ${fa(count)} قلم ثبت شد`, 'ok')
     onDone()
   }
 
@@ -285,6 +303,9 @@ function QuickSale({ products, people, notify, onDone }: {
               <span>مشتری: <b>{preview.person || 'مشتری ناشناس'}</b></span>
               <span>پرداخت: <b>{PAY_ICON[preview.mode]} {PAY_LABEL[preview.mode]}</b></span>
             </div>
+            {preview.newPerson && (
+              <div className="ict-warnbox">«{preview.person}» قبلاً در حساب­ها ثبت نشده — با تأیید نهایی به «حساب­ها و بوفه» اضافه می­شود.</div>
+            )}
             <table className="ict-invoice-table">
               <thead><tr><th>کالا</th><th>تعداد</th><th>قیمت واحد</th><th>مبلغ</th></tr></thead>
               <tbody>
@@ -695,7 +716,7 @@ export default function AdminInventoryControl() {
               <section className="ict-panel ict-quick-panel">
                 <div className="ict-panel-head"><span className="ict-panel-title">فروش سریع</span><span className="ict-panel-sub">چند محصول + فاکتور تأیید</span></div>
                 <div className="ict-panel-body">
-                  <QuickSale products={products} people={people} notify={notify}
+                  <QuickSale products={products} people={people} autoRegister={settings.autoRegisterPerson} notify={notify}
                     onDone={async () => { await load(); refreshCafe('pos') }} />
                 </div>
               </section>
@@ -838,7 +859,7 @@ export default function AdminInventoryControl() {
       )}
       {saleOpen && (
         <MiniModal title="فروش سریع" onClose={() => setSaleOpen(false)}>
-          <QuickSale products={products} people={people} notify={notify}
+          <QuickSale products={products} people={people} autoRegister={settings.autoRegisterPerson} notify={notify}
             onDone={async () => { setSaleOpen(false); await load(); refreshCafe('pos') }} />
         </MiniModal>
       )}
@@ -870,6 +891,7 @@ export default function AdminInventoryControl() {
             <div className="ict-set-title">بررسی و فروش</div>
             <SettingRow label="پنهان کردن کالاهای ناموجود" sub="تا زمانی که موجودی افزایش یابد" checked={settings.hideOutOfStock} onChange={v => setSettings(s => ({ ...s, hideOutOfStock: v }))} />
             <SettingRow label="فروش سریع" checked={settings.showQuickSale} onChange={v => setSettings(s => ({ ...s, showQuickSale: v }))} />
+            <SettingRow label="افزودن مشتری جدید به حساب­ها" sub="اگر نامی وارد شود که از قبل نبود" checked={settings.autoRegisterPerson} onChange={v => setSettings(s => ({ ...s, autoRegisterPerson: v }))} />
             <SettingRow label="آخرین فروش­ها" checked={settings.showRecentSales} onChange={v => setSettings(s => ({ ...s, showRecentSales: v }))} />
             <div className="ict-row2">
               <div className="ict-field"><label>منبع ارزش انبار</label><select className="ict-select" value={settings.inventoryPrice} onChange={e => setSettings(s => ({ ...s, inventoryPrice: e.target.value as IctSettings['inventoryPrice'] }))}>
