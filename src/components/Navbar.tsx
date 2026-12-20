@@ -19,6 +19,9 @@ export default function Navbar() {
   const isActive = (p: string) =>
     loc.pathname === p || loc.pathname.startsWith(p + '/')
 
+  // ترمینال کنترل موجودی: ناو بار بالا پنهان و ناو بار پایین فقط ایکون است
+  const ictMode = loc.pathname.startsWith('/admin/inventory-control')
+
   useEffect(() => {
     document.body.style.overflow = open ? 'hidden' : ''
     return () => {
@@ -429,8 +432,20 @@ export default function Navbar() {
             <span className="bb-label">بوفه</span>
           </Link>
         )}
+        {ictMode && isAdmin && (
+          <>
+            <Link to="/admin/cafe" className={`bb-link ${isActive('/admin/cafe') ? 'active' : ''}`} title="حساب‌ها و بوفه">
+              <span className="bb-icon">🍔</span>
+              <span className="bb-label">بوفه</span>
+            </Link>
+            <Link to="/admin/inventory-control" className="bb-link active" title="کنترل موجودی">
+              <span className="bb-icon">🧾</span>
+              <span className="bb-label">موجودی</span>
+            </Link>
+          </>
+        )}
         {isAdmin && (
-          <Link to="/admin" className={`bb-link ${loc.pathname.startsWith('/admin') ? 'active admin' : ''}`}>
+          <Link to="/admin" className={`bb-link ${loc.pathname.startsWith('/admin') && !ictMode ? 'active admin' : ''}`}>
             <span className="bb-icon">✦</span>
             <span className="bb-label">ادمین</span>
             {isActive('/admin/withdrawals') && <span className="bb-dot" />}

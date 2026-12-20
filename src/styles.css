@@ -1258,6 +1258,37 @@ html[data-design="stadium"] .admin-side{background:#182018}
   .modern-drawer{display:none !important}
 }
 
+/* ── Inventory Control: full-screen compact terminal ──
+   تاپ­ناو و منوی ادمین پنهان می­شود؛ فقط ناو بار پایین (فقط ایکون) می­ماند. */
+body.has-ict{padding-bottom:0 !important;background:var(--ict-bg,#f1f4f7)}
+body.has-ict .modern-nav,
+body.has-ict .modern-drawer,
+body.has-ict .admin-side,
+body.has-ict .admin-side-backdrop,
+body.has-ict .admin-topbar{display:none !important}
+body.has-ict .admin-shell{display:block;min-height:100dvh}
+body.has-ict .admin-main{min-height:100dvh}
+body.has-ict .ict{min-height:100dvh;padding-bottom:calc(72px + env(safe-area-inset-bottom))}
+body.has-ict .ict-top{top:0}
+body.has-ict.ict-no-bottom .mobile-bottom-nav{display:none !important}
+body.has-ict .mobile-bottom-nav{
+  display:flex;align-items:center;justify-content:space-around;gap:2px;
+  position:fixed;left:0;right:0;bottom:0;z-index:95;
+  height:54px;padding:5px 6px calc(5px + env(safe-area-inset-bottom));
+  background:var(--ict-paper,#fff);border-top:1px solid var(--ict-line,#dfe5ec);
+  box-shadow:0 -6px 20px rgba(16,24,40,.10);
+}
+body.has-ict .mobile-bottom-nav .bb-link{
+  flex:1;max-width:64px;height:42px;display:grid;place-items:center;
+  border-radius:9px;color:var(--ict-ink2,#475467);text-decoration:none;
+  border:1px solid transparent;
+}
+body.has-ict .mobile-bottom-nav .bb-link.active{background:var(--ict-accent-soft,#e6f4f1);color:var(--ict-accent,#145e56);border-color:#c9e2dc}
+body.has-ict .mobile-bottom-nav .bb-link.active.admin{background:var(--ict-warn-soft,#fff6df);color:var(--ict-warn,#9a6700);border-color:#f0dfae}
+body.has-ict .mobile-bottom-nav .bb-icon{font-size:18px;line-height:1}
+body.has-ict .mobile-bottom-nav .bb-label{display:none}
+body.has-ict .mobile-bottom-nav .bb-dot{position:absolute;top:5px;inset-inline-end:15px;width:6px;height:6px;border-radius:50%;background:#f59e0b}
+
 @media (max-width: 420px) {
   .modern-nav {
     height: 62px;

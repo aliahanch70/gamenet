@@ -29,6 +29,14 @@ alter table public.ict_sessions add column if not exists final_note text;
 alter table public.ict_sessions add column if not exists final_confirmed_by uuid references public.profiles(id) on delete set null;
 alter table public.ict_sessions add column if not exists final_confirmed_at timestamptz;
 
+-- این چهار شمارشگر از migration_inventory_control.sql بهصورت NOT NULL ساخته شدهاند،
+-- ولی تا «تأیید نهایی» بی­معنی­اند و در آنجا توسط ict_finalize_session پر میشوند.
+-- بدون مقدار پیش­فرض، «شروع دور جدید» با خطای not-null روی total_products شکست میخورد.
+alter table public.ict_sessions alter column total_products     set default 0;
+alter table public.ict_sessions alter column verified_count     set default 0;
+alter table public.ict_sessions alter column discrepancy_count  set default 0;
+alter table public.ict_sessions alter column pending_count      set default 0;
+
 -- نسخه قبلی تاریخ را UNIQUE میکرد و مانع دورهای متعدد در یک روز میشد
 do $$
 declare c text;
@@ -372,8 +380,11 @@ begin
   end if;
   if v_s.status <> 'active' then raise exception 'فقط دور جاری قابل تأیید نهایی است'; end if;
 
-  select count(*) into v_total from public.cafe_products where is_active;
-  select count(*) into v_verified from public.ict_checks where session_id=p_session_id and valid;
+  -- کالاهای ناموجود نیازی به تأیید ندارند و از شمارش نهایی خارجاند
+  select count(*) into v_total from public.cafe_products where is_active and stock > 0;
+  select count(*) into v_verified from public.ict_checks ch
+    join public.cafe_products p on p.id = ch.product_id
+   where ch.session_id = p_session_id and ch.valid and p.is_active and p.stock > 0;
   select count(*) into v_disc from public.ict_discrepancies where session_id=p_session_id;
   select count(*) into v_pending from public.ict_discrepancies where session_id=p_session_id and status in ('pending','investigating');
   if v_total = 0 then raise exception 'کالای فعالی وجود ندارد'; end if;
