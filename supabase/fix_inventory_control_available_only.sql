@@ -2,9 +2,9 @@
 -- fix_inventory_control_available_only.sql
 --
 -- کالاهای ناموجود (stock <= 0) نیازی به بررسی فیزیکی ندارند و در لیست
--- پنهان میشوند. بررسی فیزیکی هیچ تأیید تک­تک نمیخواهد؛ تنها «تأیید
--- نهایی انبار» توسط ادمین الزامی است. این تابع فقط کالاهای موجود را
--- میشمارد و شرط تأیید تک­tک کالا را حذف میکند.
+-- پنهان میشوند. بررسی هر قلم با یک کلیک و بدون پاپ­آپ تأیید انجام میشود؛
+-- تنها «تأیید نهایی انبار» پاپ­آپ تأیید دارد و الزام میکند همه کالاهای
+-- موجود بررسی شده باشند.
 --
 -- قابل اجرای مکرر (idempotent). تنها تابع ict_finalize_session را جایگزین
 -- میکند؛ بقیه ساختارها و سوابق دست­نخورده باقی میمانند.
@@ -25,12 +25,15 @@ begin
   end if;
   if v_s.status <> 'active' then raise exception 'فقط دور جاری قابل تأیید نهایی است'; end if;
 
-  -- فقط کالاهای فعال و موجود شمارش میشوند؛ تأیید تک­تک کالا لازم نیست
+  -- فقط کالاهای فعال و موجود باید بررسی شوند
   select count(*) into v_total from public.cafe_products where is_active and stock > 0;
-  v_verified := v_total;
+  select count(*) into v_verified from public.ict_checks ch
+    join public.cafe_products p on p.id = ch.product_id
+   where ch.session_id = p_session_id and ch.valid and p.is_active and p.stock > 0;
   select count(*) into v_disc from public.ict_discrepancies where session_id=p_session_id;
   select count(*) into v_pending from public.ict_discrepancies where session_id=p_session_id and status in ('pending','investigating');
   if v_total = 0 then raise exception 'کالای فعالی وجود ندارد'; end if;
+  if v_verified < v_total then raise exception 'هنوز % کالا بررسی نشده است', (v_total - v_verified); end if;
 
   update public.ict_sessions
      set status='completed', ended_at=now(), total_products=v_total, verified_count=v_verified,
