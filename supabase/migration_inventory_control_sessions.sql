@@ -380,15 +380,13 @@ begin
   end if;
   if v_s.status <> 'active' then raise exception 'فقط دور جاری قابل تأیید نهایی است'; end if;
 
-  -- کالاهای ناموجود نیازی به تأیید ندارند و از شمارش نهایی خارجاند
+  -- فقط کالاهای فعال و موجود شمارش می­شوند؛ بررسی فیزیکی نیازی به تأیید
+  -- تک­tک کالا ندارد و تنها «تأیید نهایی انبار» الزامی است.
   select count(*) into v_total from public.cafe_products where is_active and stock > 0;
-  select count(*) into v_verified from public.ict_checks ch
-    join public.cafe_products p on p.id = ch.product_id
-   where ch.session_id = p_session_id and ch.valid and p.is_active and p.stock > 0;
+  v_verified := v_total;
   select count(*) into v_disc from public.ict_discrepancies where session_id=p_session_id;
   select count(*) into v_pending from public.ict_discrepancies where session_id=p_session_id and status in ('pending','investigating');
   if v_total = 0 then raise exception 'کالای فعالی وجود ندارد'; end if;
-  if v_verified < v_total then raise exception 'هنوز % کالا تأیید نشده است', (v_total - v_verified); end if;
 
   update public.ict_sessions
      set status='completed', ended_at=now(), total_products=v_total, verified_count=v_verified,

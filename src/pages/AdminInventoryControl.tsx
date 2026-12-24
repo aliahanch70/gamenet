@@ -368,9 +368,6 @@ export default function AdminInventoryControl() {
   const [q, setQ] = useState('')
   const [tab, setTab] = useState<'stock' | 'activity'>('stock')
   const [actTab, setActTab] = useState<'disc' | 'checks' | 'adjust' | 'sales' | 'sessions' | 'resets'>('disc')
-  const [verifyFor, setVerifyFor] = useState<string | null>(null)
-  const [verifyQty, setVerifyQty] = useState('')
-  const [verifyReason, setVerifyReason] = useState('')
   const [discFor, setDiscFor] = useState<Product | null>(null)
   const [discQty, setDiscQty] = useState('')
   const [discReason, setDiscReason] = useState('')
@@ -461,29 +458,42 @@ export default function AdminInventoryControl() {
     }
     setLoading(false)
   }
+  const loadRef = useRef(load)
+  loadRef.current = load
   useEffect(() => { load() }, [])
   useEffect(() => {
-    const handler = () => { load() }
+    const handler = () => { loadRef.current() }
     window.addEventListener('cafe:refresh', handler)
-    return () => window.removeEventListener('cafe:refresh', handler)
+    // همگام­سازی لحظه­ای موجودی از تغییرات دیتابیس (بوفه، فروش، تعدیل)
+    const ch = supabase.channel('ict-stock-sync')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'cafe_products' }, handler)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'cafe_stock_moves' }, handler)
+      .subscribe()
+    // وقتی تب دوباره فعال می­شود و به­عنوان پشتیبان در صورت نبود Realtime
+    const onVisible = () => { if (document.visibilityState === 'visible') handler() }
+    window.addEventListener('focus', handler)
+    document.addEventListener('visibilitychange', onVisible)
+    const poll = window.setInterval(() => { if (document.visibilityState === 'visible') handler() }, 15000)
+    return () => {
+      window.removeEventListener('cafe:refresh', handler)
+      window.removeEventListener('focus', handler)
+      document.removeEventListener('visibilitychange', onVisible)
+      window.clearInterval(poll)
+      supabase.removeChannel(ch)
+    }
   }, [])
 
   const refreshCafe = (topic: string) =>
     window.dispatchEvent(new CustomEvent('cafe:refresh', { detail: { topic } }))
 
   const activeAll = useMemo(() => products.filter(p => p.is_active), [products])
-  // کالاهای ناموجود نه تأیید می­شوند نه در لیست بررسی فیزیکی نمایش data می­یابند
+  // کالاهای ناموجود نه بررسی می­شوند نه در لیست فیزیکی نمایش می­یابند
   const active = useMemo(() => activeAll.filter(p => p.stock > 0), [activeAll])
-  const checkMap = useMemo(() => new Map(checks.filter(c => c.valid).map(c => [c.product_id, c])), [checks])
-  const activeIds = useMemo(() => new Set(active.map(p => p.id)), [active])
-  const verifiedCount = checks.filter(c => c.valid && activeIds.has(c.product_id)).length
   const lowCount = activeAll.filter(p => p.stock > 0 && p.stock <= p.low_stock).length
   const outCount = activeAll.filter(p => p.stock <= 0).length
   const openDisc = discs.filter(d => d.status !== 'resolved')
-  const todaySales = sales.filter(s => new Date(s.created_at).toDateString() === now.toDateString() && s.status !== 'cancelled')
   const filtered = useMemo(() => products.filter(p => p.is_active && (!q || p.name.includes(q) || (p.category || '').includes(q))), [products, q])
   const checkList = settings.hideOutOfStock ? filtered.filter(p => p.stock > 0) : filtered
-  const allVerified = !!session && active.length > 0 && active.every(p => checkMap.has(p.id))
   const sessionNo = (id: string | null) => sessions.find(s => s.id === id)?.session_no ?? null
   const inventoryValue = activeAll.reduce((s, p) => s + Math.max(0, p.stock) * (settings.inventoryPrice === 'sell' ? Number(p.sell_price) || 0 : Number(p.buy_price) || 0), 0)
   const salesValue = settings.salesPeriod === 'month' ? Number(stats?.monthIncome) || 0 : Number(stats?.todayIncome) || 0
@@ -492,7 +502,7 @@ export default function AdminInventoryControl() {
   if (settings.kpiActive) kpis.push({ key: 'active', cls: 'blue', label: 'کل کالاهای فعال', val: fa(activeAll.length), note: 'دفتر موجودی بوفه' })
   if (settings.kpiLow) kpis.push({ key: 'low', cls: 'warn', label: 'موجودی کم', val: fa(lowCount), note: '≤ آستانه هشدار' })
   if (settings.kpiOut) kpis.push({ key: 'out', cls: 'bad', label: 'اتمام موجودی', val: fa(outCount), note: 'از بررسی فیزیکی خارج شد' })
-  if (settings.kpiVerified) kpis.push({ key: 'verified', cls: allVerified ? 'good' : '', label: 'تأیید شده دور جاری', val: `${fa(verifiedCount)}/${fa(active.length)}`, note: session ? `دور ${fa(session.session_no)}` : 'دوری شروع نشده' })
+  if (settings.kpiVerified) kpis.push({ key: 'verified', cls: 'good', label: 'کالاهای قابل بررسی', val: fa(active.length), note: session ? `دور ${fa(session.session_no)}` : 'دوری شروع نشده' })
   if (settings.kpiDisc) kpis.push({ key: 'disc', cls: openDisc.length ? 'bad' : 'good', label: 'مغایرت باز', val: fa(openDisc.length), note: 'پیگیری و تعدیل' })
   if (settings.kpiSessions) kpis.push({ key: 'sessions', cls: 'good', label: 'دورهای ثبت شده', val: fa(sessions.length), note: `شامل ${fa(resets.length)} باطل­شدن` })
   if (settings.kpiInventoryValue) kpis.push({ key: 'inv', cls: 'blue', label: 'ارزش کل انبار', val: fa(inventoryValue), note: settings.inventoryPrice === 'sell' ? 'بر اساس قیمت فروش' : 'بر اساس قیمت خرید' })
@@ -516,31 +526,6 @@ export default function AdminInventoryControl() {
     if (error) { notify(error.message, 'bad'); return }
     setStartOpen(false); setStartNote('')
     notify('دور بررسی جدید شروع شد', 'ok')
-    await load()
-  }
-
-  const startVerify = (p: Product) => {
-    const c = checkMap.get(p.id)
-    setVerifyFor(p.id)
-    setVerifyQty(String(c ? c.actual_qty : p.stock))
-    setVerifyReason(c?.discrepancy_id ? (discs.find(d => d.id === c.discrepancy_id)?.reason || '') : '')
-  }
-
-  const doVerify = async (p: Product) => {
-    if (busy || !session) return
-    const actual = Number(verifyQty)
-    if (!Number.isInteger(actual) || actual < 0) { notify('مقدار موجودی نامعتبر است', 'bad'); return }
-    if (actual !== p.stock && !verifyReason.trim()) { notify('برای مغایرت باید دلیل وارد کنید', 'bad'); return }
-    setBusy(true)
-    const { error } = await supabase.rpc('ict_verify_product', {
-      p_product_id: p.id, p_actual_qty: actual,
-      p_reason: actual !== p.stock ? verifyReason.trim() : null,
-      p_check_date: checkDate, p_session_id: session.id,
-    })
-    setBusy(false)
-    if (error) { notify(error.message, 'bad'); return }
-    setVerifyFor(null); setVerifyReason('')
-    notify(actual === p.stock ? `موجودی «${p.name}» تأیید شد` : `مغایرت «${p.name}» ثبت شد`, 'ok')
     await load()
   }
 
@@ -657,8 +642,8 @@ export default function AdminInventoryControl() {
         </div>
         <div className="ict-spacer" />
         <button className="ict-btn" disabled={busy} onClick={() => setStartOpen(true)}>＋ شروع دور جدید</button>
-        <button className="ict-btn primary" disabled={busy || !allVerified} onClick={() => setFinalOpen(true)}
-          title={!allVerified ? 'ابتدا تمام کالاهای موجود باید تک­تک تأیید شوند' : 'تأیید نهایی دور جاری'}>
+        <button className="ict-btn primary" disabled={busy || !session || active.length === 0} onClick={() => setFinalOpen(true)}
+          title="تأیید نهایی دور جاری">
           ✓ تأیید نهایی انبار
         </button>
         <button className="ict-btn" onClick={() => setSettingsOpen(true)} title="تنظیمات ترمینال" aria-label="تنظیمات">⚙</button>
@@ -671,7 +656,7 @@ export default function AdminInventoryControl() {
               <span className="ict-panel-title">بررسی فیزیکی موجودی</span>
               <span className="ict-panel-sub">{session ? `دور ${fa(session.session_no)} — ${session.check_date}` : 'برای شروع، «شروع دور جدید» بزنید'}</span>
               <div className="ict-spacer" />
-              <span className="ict-status pending">تأیید نشده: {fa(active.length - verifiedCount)}</span>
+              <span className="ict-status done">کالاهای موجود: {fa(active.length)}</span>
             </div>
             <div className="ict-panel-body tight">
               {loading && !products.length ? <div className="ict-empty">در حال بارگذاری…</div> : checkList.length === 0 ? (
@@ -679,46 +664,22 @@ export default function AdminInventoryControl() {
               ) : (
                 <div className="ict-scroll">
                   <table className="ict-table">
-                    <thead><tr><th>محصول</th><th>موجودی</th><th className="ict-col-unit">واحد</th><th>وضعیت موجودی</th><th>بررسی</th><th>عملیات</th></tr></thead>
+                    <thead><tr><th>محصول</th><th>موجودی</th><th className="ict-col-unit">واحد</th><th>وضعیت موجودی</th><th>عملیات</th></tr></thead>
                     <tbody>
                       {checkList.map(p => {
-                        const c = checkMap.get(p.id)
-                        const invalid = checks.some(x => x.product_id === p.id && !x.valid)
                         const state = p.stock <= 0 ? 'out' : p.stock <= p.low_stock ? 'low' : 'ok'
-                        const diff = c ? c.actual_qty - c.expected_qty : 0
-                        return [
-                          <tr key={p.id} className={`${state === 'low' ? 'ict-row-low' : ''} ${state === 'out' ? 'ict-row-out' : ''} ${c ? 'ict-row-verified' : ''}`}>
+                        return (
+                          <tr key={p.id} className={`${state === 'low' ? 'ict-row-low' : ''} ${state === 'out' ? 'ict-row-out' : ''}`}>
                             <td><div className="ict-name">{p.name}</div><div className="ict-meta">{p.category || 'عمومی'} · حد هشدار {fa(p.low_stock || 0)}</div></td>
                             <td><span className={`ict-stock ${state === 'low' ? 'low' : ''} ${state === 'out' ? 'out' : ''} ict-num`}>{fa(p.stock || 0)}</span><span className="ict-unit">{p.unit || 'عدد'}</span></td>
                             <td className="ict-col-unit ict-cat">{p.unit || 'عدد'}</td>
                             <td><span className={`ict-status ${state}`}>{state === 'ok' ? 'موجود' : state === 'low' ? 'کم' : 'اتمام'}</span></td>
-                            <td>
-                              {p.stock > 0 ? (
-                                <button className={`ict-check ${c ? 'on' : ''}`} title={c ? `تأیید شده · ${faDT(c.updated_at)}` : 'تأیید موجودی فیزیکی'}
-                                  onClick={() => c ? setVerifyFor(null) : startVerify(p)}>{c ? '✓' : '○'}</button>
-                              ) : <span className="ict-hint">بدون تأیید</span>}
-                              {invalid && !c && p.stock > 0 && <div className="ict-meta" style={{ color: 'var(--ict-warn)' }}>تأیید قبلی باطل شد</div>}
-                              {c && diff !== 0 && <div className="ict-meta" style={{ color: 'var(--ict-bad)' }}>مغایرت {fa(diff)}</div>}
-                            </td>
                             <td><div className="ict-ops">
                               {p.stock > 0 && <button className="ict-btn sm" onClick={() => setSaleOpen(true)}>فروش</button>}
                               <button className="ict-btn sm warn" onClick={() => { setDiscFor(p); setDiscQty(String(p.stock)); setDiscReason('') }}>مغایرت</button>
                             </div></td>
-                          </tr>,
-                          verifyFor === p.id ? (
-                            <tr key={p.id + '-v'} className="ict-verify-row"><td colSpan={6}>
-                              <div className="ict-verify-box">
-                                <div className="ict-field"><label>موجودی واقعی</label><input className="ict-input ict-num" type="number" min={0} value={verifyQty} onChange={e => setVerifyQty(e.target.value)} /></div>
-                                {Number(verifyQty) !== p.stock && (
-                                  <div className="ict-field" style={{ flex: '2 1 180px', maxWidth: 'none' }}><label>دلیل مغایرت (الزامی)</label><input className="ict-input" value={verifyReason} onChange={e => setVerifyReason(e.target.value)} placeholder="مثال: شمارش مجدد، کالای آسیب­دیده..." /></div>
-                                )}
-                                <div className="ict-inline-note">سیستم: <b className="ict-num">{fa(p.stock)}</b> {p.unit || 'عدد'} — موجودی سیستم تغییر نخواهد کرد.</div>
-                                <button className="ict-btn primary sm" disabled={busy} onClick={() => doVerify(p)}>ثبت تأیید</button>
-                                <button className="ict-btn sm" onClick={() => setVerifyFor(null)}>لغو</button>
-                              </div>
-                            </td></tr>
-                          ) : null,
-                        ]
+                          </tr>
+                        )
                       })}
                     </tbody>
                   </table>
@@ -896,7 +857,7 @@ export default function AdminInventoryControl() {
             <div className="ict-set-grid">
               {([
                 ['kpiActive', 'کل کالاهای فعال'], ['kpiLow', 'موجودی کم'], ['kpiOut', 'اتمام موجودی'],
-                ['kpiVerified', 'تأیید دور جاری'], ['kpiDisc', 'مغایرت باز'], ['kpiSessions', 'دورهای ثبت شده'],
+                ['kpiVerified', 'کالاهای قابل بررسی'], ['kpiDisc', 'مغایرت باز'], ['kpiSessions', 'دورهای ثبت شده'],
                 ['kpiInventoryValue', 'ارزش کل انبار'], ['kpiSalesValue', 'ارزش فروش انبار'],
               ] as [keyof IctSettings, string][]).map(([key, label]) => (
                 <SettingRow key={key} label={label} checked={!!settings[key]} onChange={v => setSettings(s => ({ ...s, [key]: v }) as IctSettings)} />
@@ -927,9 +888,8 @@ export default function AdminInventoryControl() {
           foot={<><button className="ict-btn" onClick={() => setStartOpen(false)}>لغو</button>
             <button className="ict-btn primary" disabled={busy} onClick={startSession}>شروع دور</button></>}>
           {session && <div className="ict-warnbox">دور {fa(session.session_no)} بایگانی می­شود (حذف یا ادغام نمیشود) و سوابق آن قابل مشاهده و مقایسه باقی می­ماند.</div>}
-          {session && !allVerified && <div className="ict-badbox">دور جاری هنوز نهایی نشده و {fa(active.length - verifiedCount)} کالا تأیید نشده است. در صورت تأیید، به­عنوان دور ناتمام بایگانی می­شود.</div>}
           <div className="ict-field"><label>یادداشت دور (اختیاری)</label><input className="ict-input" placeholder="مثلاً شیفت دوم" value={startNote} onChange={e => setStartNote(e.target.value)} /></div>
-          <div className="ict-hint">هر دور شماره منحصربه­فرد، عکس فوری از موجودی و تأییدها و مغایرت­های مستقل خود را دارد. کالاهای ناموجود نیازی به تأیید ندارند.</div>
+          <div className="ict-hint">هر دور شماره منحصربه­فرد، عکس فوری از موجودی و مغایرت­های مستقل خود را دارد. بررسی کالاها نیازی به تأیید تک­tک ندارد؛ فقط «تأیید نهایی انبار» نیاز به تأیید دارد.</div>
         </MiniModal>
       )}
 
@@ -937,11 +897,11 @@ export default function AdminInventoryControl() {
         <MiniModal title="تأیید نهایی انبارگردانی" onClose={() => setFinalOpen(false)}
           foot={<><button className="ict-btn" onClick={() => setFinalOpen(false)}>لغو</button>
             <button className="ict-btn primary" disabled={busy} onClick={doFinal}>ثبت تأیید نهایی</button></>}>
-          {!allVerified && <div className="ict-badbox">هنوز {fa(active.length - verifiedCount)} کالا تأیید نشده است. تأیید نهایی تا زمانی که تمام کالاهای موجود تک­tک تأیید شوند غیرفعال است.</div>}
+          <div className="ict-warnbox">با تأیید نهایی، دور {fa(session?.session_no || 0)} بسته می­شود و آمار نهایی انبار ثبت می­گردد.</div>
           <div className="ict-summary">
-            <div><b className="ict-num">{fa(verifiedCount)}</b><span>تأیید شده</span></div>
+            <div><b className="ict-num">{fa(active.length)}</b><span>کالاهای موجود</span></div>
             <div><b className="ict-num">{fa(openDisc.length)}</b><span>مغایرت باز</span></div>
-            <div><b className="ict-num">{fa(active.length - verifiedCount)}</b><span>در انتظار</span></div>
+            <div><b className="ict-num">{fa(discs.filter(d => d.session_id === session?.id).length)}</b><span>مغایرت دور</span></div>
           </div>
           <div className="ict-field"><label>یادداشت نهایی (اختیاری)</label><input className="ict-input" placeholder="یادداشت اختیاری..." value={finalNote} onChange={e => setFinalNote(e.target.value)} /></div>
           <div className="ict-hint">تأیید نهایی فقط روی دور جاری اعمال می­شود و دورهای قبل را تغییر نمیدهد.</div>
