@@ -126,11 +126,11 @@ function SettingRow({ label, sub, checked, onChange }: {
 }
 
 /* ── فروش سریع (چندمحصولی + پیش­فاکتور) ────────────────────────────── */
-function QuickSale({ products, people, autoRegister, notify, onDone }: {
+function QuickSale({ products, people, cart, setCart, autoRegister, notify, onDone }: {
   products: Product[]; people: IctPerson[]; autoRegister: boolean
+  cart: Record<string, CartLine>; setCart: React.Dispatch<React.SetStateAction<Record<string, CartLine>>>
   notify: (t: string, tone?: Toast['tone']) => void; onDone: () => void
 }) {
-  const [cart, setCart] = useState<Record<string, CartLine>>({})
   const [prodId, setProdId] = useState('')
   const [qty, setQty] = useState('1')
   const [mode, setMode] = useState<PayMode>('cash')
@@ -238,7 +238,7 @@ function QuickSale({ products, people, autoRegister, notify, onDone }: {
     })
     setBusy(false)
     if (error) { notify(error.message, 'bad'); return }
-    setCart({}); setPersonText(''); setPersonId(''); setNote(''); setDiscount(''); setMode('cash'); setPreview(null)
+    setPersonText(''); setPersonId(''); setNote(''); setDiscount(''); setMode('cash'); setPreview(null)
     notify(preview.newPerson ? `فروش ثبت شد و «${preview.person}» به حساب­ها اضافه شد` : `فروش ${fa(count)} قلم ثبت شد`, 'ok')
     onDone()
   }
@@ -364,6 +364,7 @@ export default function AdminInventoryControl() {
   const [settings, setSettings] = useState<IctSettings>(loadSettings)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [saleOpen, setSaleOpen] = useState(false)
+  const [saleCart, setSaleCart] = useState<Record<string, CartLine>>({})
 
   const [q, setQ] = useState('')
   const [tab, setTab] = useState<'stock' | 'activity'>('stock')
@@ -533,6 +534,16 @@ export default function AdminInventoryControl() {
     await load()
   }
 
+  // اضافه­کردن مستقیم یک کالا از جدول به فاکتور فروش سریع
+  const addToQuickSale = (p: Product) => {
+    if (p.stock <= 0) { notify('موجودی این کالا صفر است', 'bad'); return }
+    const cur = saleCart[p.id]?.qty || 0
+    if (cur + 1 > p.stock) { notify(`موجودی «${p.name}» کافی نیست`, 'bad'); return }
+    setSaleCart(c => ({ ...c, [p.id]: { qty: (c[p.id]?.qty || 0) + 1, price: c[p.id]?.price ?? p.sell_price } }))
+    if (window.matchMedia('(max-width:640px)').matches) setSaleOpen(true)
+    notify(`«${p.name}» به فاکتور فروش سریع اضافه شد`, 'info')
+  }
+
   // بررسی تک­tک قلم: یک کلیک بدون هیچ پاپ­آپ/تأیید اضافی
   const quickCheck = async (p: Product) => {
     if (busy || !session || p.stock <= 0) return
@@ -682,7 +693,7 @@ export default function AdminInventoryControl() {
               ) : (
                 <div className="ict-scroll">
                   <table className="ict-table">
-                    <thead><tr><th>محصول</th><th>موجودی</th><th className="ict-col-unit">واحد</th><th>وضعیت موجودی</th><th>بررسی</th><th>عملیات</th></tr></thead>
+                    <thead><tr><th>محصول</th><th>موجودی</th><th className="ict-col-unit">واحد</th><th>وضعیت موجودی</th><th>بررسی</th><th>قیمت / عملیات</th></tr></thead>
                     <tbody>
                       {checkList.map(p => {
                         const c = checkMap.get(p.id)
@@ -704,10 +715,13 @@ export default function AdminInventoryControl() {
                               {invalid && !c && p.stock > 0 && <div className="ict-meta" style={{ color: 'var(--ict-warn)' }}>بررسی قبلی باطل شد</div>}
                               {c && diff !== 0 && <div className="ict-meta" style={{ color: 'var(--ict-bad)' }}>مغایرت {fa(diff)}</div>}
                             </td>
-                            <td><div className="ict-ops">
-                              {p.stock > 0 && <button className="ict-btn sm" onClick={() => setSaleOpen(true)}>فروش</button>}
-                              <button className="ict-btn sm warn" onClick={() => { setDiscFor(p); setDiscQty(String(p.stock)); setDiscReason('') }}>مغایرت</button>
-                            </div></td>
+                            <td>
+                              <span className="ict-price ict-num" title="قیمت فروش">{fa(p.sell_price || 0)} <small>ت</small></span>
+                              <div className="ict-ops ict-row-ops">
+                                {p.stock > 0 && <button className="ict-btn sm" onClick={() => addToQuickSale(p)}>فروش</button>}
+                                <button className="ict-btn sm warn" onClick={() => { setDiscFor(p); setDiscQty(String(p.stock)); setDiscReason('') }}>مغایرت</button>
+                              </div>
+                            </td>
                           </tr>
                         )
                       })}
@@ -723,8 +737,9 @@ export default function AdminInventoryControl() {
               <section className="ict-panel ict-quick-panel">
                 <div className="ict-panel-head"><span className="ict-panel-title">فروش سریع</span><span className="ict-panel-sub">چند محصول + فاکتور تأیید</span></div>
                 <div className="ict-panel-body">
-                  <QuickSale products={products} people={people} autoRegister={settings.autoRegisterPerson} notify={notify}
-                    onDone={async () => { await load(); refreshCafe('pos') }} />
+                  <QuickSale products={products} people={people} cart={saleCart} setCart={setSaleCart}
+                    autoRegister={settings.autoRegisterPerson} notify={notify}
+                    onDone={async () => { setSaleCart({}); await load(); refreshCafe('pos') }} />
                 </div>
               </section>
             )}
@@ -866,8 +881,9 @@ export default function AdminInventoryControl() {
       )}
       {saleOpen && (
         <MiniModal title="فروش سریع" onClose={() => setSaleOpen(false)}>
-          <QuickSale products={products} people={people} autoRegister={settings.autoRegisterPerson} notify={notify}
-            onDone={async () => { setSaleOpen(false); await load(); refreshCafe('pos') }} />
+          <QuickSale products={products} people={people} cart={saleCart} setCart={setSaleCart}
+            autoRegister={settings.autoRegisterPerson} notify={notify}
+            onDone={async () => { setSaleCart({}); setSaleOpen(false); await load(); refreshCafe('pos') }} />
         </MiniModal>
       )}
 
